@@ -6,7 +6,7 @@
   const CPU_MIN = 0;
   const CPU_MAX = 2000;
   const CPU_MAX_VISUAL = 2000;
-  const CPU_CIRCLE_RADIUS = 5;
+  const CPU_CIRCLE_RADIUS = 10;
   const CPU_TARGET_COMPUTE_MS = 8.5;
   const CPU_MATH_ITERS_PER_CIRCLE = 640;
   const CIRCLE_COLORS = Array.from({ length: 12 }, (_, i) => `hsla(${32 + i * 14}, 82%, 58%, 0.84)`);
