@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU &amp; CPU Benchmark</title>
+  <meta name="description" content="Công cụ đo hiệu năng CPU (0–2,000 hình tròn tự động cân bằng trên thiết bị, 60s) và GPU Volume Shader 1080p Mandelbulb (60s), kèm chế độ Auto (120s) và Tổng cộng." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
+<body>
+  <div id="app-shell">
+  <header class="topbar">
+    <a class="brand" href="#top">GPU &amp; CPU Benchmark</a>
+    <nav class="nav" aria-label="Điều hướng chính">
+      <a href="#cpu-test">CPU Test</a>
+      <a href="#gpu-test">GPU Test</a>
+      <a href="#total-section">Tổng cộng</a>
+      <a href="#history-section">Lịch sử</a>
+    </nav>
+    <button type="button" id="btn-auto" class="btn btn-auto">Auto</button>
+  </header>
+
+  <main id="top" class="container">
+    <section class="hero">
+      <div>
+        <h1>Đánh giá hiệu năng CPU &amp; GPU Volume Shader</h1>
+        <p class="subtitle">
+          Mỗi bài kiểm tra chạy <strong>60 giây</strong> (khóa thao tác kèm thanh tiến độ, nút <strong>Hủy</strong> / <strong>Ở lại</strong>). Chế độ <strong>Auto</strong> tự động chạy nối tiếp <strong>120 giây</strong> rồi tính điểm <strong>Tổng cộng</strong>.
+        </p>
+      </div>
+      <div class="summary-strip" aria-label="Tóm tắt điểm benchmark">
+        <div class="summary-cell">
+          <span class="label">CPU Score</span>
+          <strong class="mono value accent-amber" id="strip-cpu">—</strong>
+        </div>
+        <div class="summary-cell">
+          <span class="label">GPU Score</span>
+          <strong class="mono value accent-cyan" id="strip-gpu">—</strong>
+        </div>
+        <div class="summary-cell">
+          <span class="label">Tổng cộng</span>
+          <strong class="mono value" id="strip-total">—</strong>
+        </div>
+        <div class="summary-cell">
+          <span class="label">Trạng thái</span>
+          <strong class="value status-text" id="strip-status">Sẵn sàng</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="benchmark-grid">
+      <!-- 1. CPU TEST -->
+      <article id="cpu-test" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>1. CPU TEST (Bộ xử lý)</h2>
+            <p class="meta">1 bài / 60s · Tự động cân bằng 0 – 2,000 hình tròn trên thiết bị</p>
+          </div>
+          <span class="mono countdown" id="cpu-timer">60.0s</span>
+        </div>
+
+        <div class="stage">
+          <canvas id="cpu-canvas" aria-label="Mô phỏng hình tròn kiểm tra CPU"></canvas>
+          <div class="stage-hud">
+            <div class="hud-badge mono">
+              Số hình tròn: <strong id="cpu-circle-overlay">200</strong> / 2,000
+            </div>
+            <div class="hud-badge mono" id="cpu-state-label">Xem trước</div>
+          </div>
+        </div>
+
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-bar progress-amber" id="cpu-progress"></div>
+        </div>
+
+        <div class="kpi-row kpi-3">
+          <div class="kpi">
+            <span class="kpi-label">Điểm Benchmark</span>
+            <strong class="kpi-value mono accent-amber" id="cpu-score">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Tính toán</span>
+            <strong class="kpi-value mono" id="cpu-ops">0</strong>
+            <span class="kpi-unit mono">MOPS</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Hình tròn cân bằng</span>
+            <strong class="kpi-value mono" id="cpu-circles">200</strong>
+            <span class="kpi-unit mono">/ 2,000</span>
+          </div>
+        </div>
+
+        <p class="footnote mono">
+          Chỉ số phụ (không phải trọng tâm): FPS <span id="cpu-fps">0.0</span> · Frame Time <span id="cpu-frametime">0.0</span> ms
+        </p>
+
+        <dl class="spec-list">
+          <div><dt>Kiểm tra</dt><dd>Hiệu năng bộ xử lý</dd></div>
+          <div><dt>Tính toán</dt><dd class="yes">Có</dd></div>
+          <div><dt>Đồ họa 2D</dt><dd class="muted">Không phải trọng tâm</dd></div>
+          <div><dt>Đồ họa 3D</dt><dd class="muted">Không phải trọng tâm</dd></div>
+          <div><dt>FPS</dt><dd class="muted">Không phải chỉ số chính</dd></div>
+          <div><dt>Frame Time</dt><dd class="muted">Không phải chỉ số chính</dd></div>
+          <div><dt>Điểm Benchmark</dt><dd class="yes">Có</dd></div>
+        </dl>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-cpu-start" class="btn btn-amber">Start</button>
+          <button type="button" id="btn-cpu-reset" class="btn btn-ghost">Đặt lại</button>
+        </div>
+      </article>
+
+      <!-- 2. GPU TEST -->
+      <article id="gpu-test" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>2. GPU TEST (Bộ xử lý đồ họa)</h2>
+            <p class="meta">1 bài / 60s · Volume Shader 1080p Mandelbulb</p>
+          </div>
+          <span class="mono countdown" id="gpu-timer">60.0s</span>
+        </div>
+
+        <div class="stage stage-black">
+          <canvas id="gpu-canvas" aria-label="GPU Volume Shader 1080p Mandelbulb"></canvas>
+          <div class="stage-hud">
+            <div class="hud-badge mono" id="gpu-res-overlay">1920 × 1080</div>
+            <div class="hud-badge mono" id="gpu-state-label">Xem trước</div>
+          </div>
+          <div id="gpu-fallback" class="fallback hidden">
+            Trình duyệt không hỗ trợ WebGL để chạy Volume Shader.
+          </div>
+        </div>
+
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-bar progress-cyan" id="gpu-progress"></div>
+        </div>
+
+        <div class="kpi-row kpi-4">
+          <div class="kpi">
+            <span class="kpi-label">Điểm Benchmark</span>
+            <strong class="kpi-value mono accent-cyan" id="gpu-score">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">FPS</span>
+            <strong class="kpi-value mono" id="gpu-fps">0.0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Frame Time</span>
+            <strong class="kpi-value mono" id="gpu-frametime">0.0</strong>
+            <span class="kpi-unit mono">ms</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Tính toán</span>
+            <strong class="kpi-value mono" id="gpu-gflops">0.0</strong>
+            <span class="kpi-unit mono">GFLOPS</span>
+          </div>
+        </div>
+
+        <p class="footnote mono">
+          Băng thông điểm ảnh: <span id="gpu-mpix">0.0</span> MPix/s · Bộ dựng: <span id="gpu-renderer">WebGL</span>
+        </p>
+
+        <dl class="spec-list">
+          <div><dt>Kiểm tra</dt><dd>Hiệu năng đồ họa</dd></div>
+          <div><dt>Tính toán</dt><dd class="yes">Có</dd></div>
+          <div><dt>FPS</dt><dd class="yes">Có</dd></div>
+          <div><dt>Frame Time</dt><dd class="yes">Có</dd></div>
+          <div><dt>Điểm Benchmark</dt><dd class="yes">Có</dd></div>
+        </dl>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-gpu-start" class="btn btn-cyan">Start</button>
+          <button type="button" id="btn-gpu-reset" class="btn btn-ghost">Đặt lại</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- TỔNG CỘNG -->
+    <section id="total-section" class="panel total-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Tổng cộng</h2>
+          <p class="meta">Tổng hợp điểm CPU Test + GPU Test · Tự động lưu trên trình duyệt</p>
+        </div>
+        <button type="button" id="btn-auto-secondary" class="btn btn-auto">Chạy Auto (120s)</button>
+      </div>
+
+      <div class="total-grid">
+        <div class="total-score-block">
+          <span class="label">Tổng điểm Benchmark</span>
+          <strong class="mono total-big" id="total-score">0</strong>
+          <p class="meta" id="total-tier">Chưa có điểm — nhấn Start hoặc Auto để bắt đầu.</p>
+        </div>
+
+        <div class="breakdown">
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>1. CPU TEST (Bộ xử lý)</span>
+              <span class="mono" id="total-cpu-val">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill fill-amber" id="total-cpu-bar"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>2. GPU TEST (Volume Shader 1080p)</span>
+              <span class="mono" id="total-gpu-val">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill fill-cyan" id="total-gpu-bar"></div></div>
+          </div>
+          <div class="auto-steps" aria-label="Tiến trình Auto">
+            <span id="step-cpu">1. CPU Test (60s)</span>
+            <span aria-hidden="true">·</span>
+            <span id="step-gpu">2. GPU Test (60s)</span>
+            <span aria-hidden="true">·</span>
+            <span id="step-done">3. Tổng cộng</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LỊCH SỬ -->
+    <section id="history-section" class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Lịch sử kết quả</h2>
+          <p class="meta">Lưu cục bộ tối đa 12 lần chạy gần nhất</p>
+        </div>
+        <button type="button" id="btn-clear-history" class="btn btn-ghost">Xóa lịch sử</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Chế độ</th>
+              <th class="num">CPU Score</th>
+              <th class="num">GPU Score</th>
+              <th class="num">Tổng cộng</th>
+              <th class="num">Max tròn</th>
+              <th class="num">GPU FPS</th>
+              <th class="num">Frame Time</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr><td colspan="8" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>GPU &amp; CPU Benchmark · Bản tĩnh 3 file cho GitHub Pages (index.html, style.css, script.js)</span>
+  </footer>
+  </div>
+
+  <!-- Locked Run Overlay (transparent shield + compact bottom bar, 60s Start / 120s Auto) -->
+  <div id="lock-overlay" class="lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title" aria-describedby="lock-subtitle">
+    <div class="lock-card">
+      <div class="lock-top">
+        <div class="lock-info">
+          <div class="lock-title-row">
+            <h2 id="lock-title">Đang chạy kiểm tra</h2>
+            <span id="lock-subtitle" class="meta">Đang khóa thao tác · theo dõi bài chạy trực tiếp phía trên</span>
+          </div>
+          <div class="lock-meta mono">
+            <span id="lock-metric-left">—</span>
+            <span id="lock-metric-right">—</span>
+            <span>Còn lại: <strong id="lock-remaining">60.0s</strong></span>
+            <span id="lock-percent" class="meta">0%</span>
+          </div>
+        </div>
+
+        <div id="lock-actions-default" class="lock-btns">
+          <span id="lock-note" class="lock-note meta"></span>
+          <button type="button" id="btn-lock-stay" class="btn btn-lock-stay">Ở lại</button>
+          <button type="button" id="btn-lock-cancel" class="btn btn-stop">Hủy</button>
+        </div>
+
+        <div id="lock-actions-confirm" class="lock-confirm hidden">
+          <span class="confirm-text">Hủy và bỏ kết quả đang đo?</span>
+          <div class="lock-btns">
+            <button type="button" id="btn-lock-stay-confirm" class="btn btn-lock-stay">Ở lại</button>
+            <button type="button" id="btn-lock-confirm-cancel" class="btn btn-stop">Xác nhận hủy</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lock-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="lock-progressbar">
+        <div id="lock-bar" class="lock-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./script.js"></script>
+</body>
+</html>
