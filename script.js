@@ -2,7 +2,7 @@
   'use strict';
 
   const DURATION_SEC = 30;
-  const AUTO_DURATION_SEC = DURATION_SEC * 4;
+  const AUTO_DURATION_SEC = DURATION_SEC * 5;
   const CPU_MIN = 0;
   const CPU_MAX = 2000;
   const CPU_MAX_VISUAL = 2000;
@@ -30,12 +30,24 @@
   const DOM_PREVIEW = 1800;
   const DOM_TASKS = ['create', 'update', 'render', 'remove'];
 
+  const FLUID_PALETTE = [
+    { r: 0.92, g: 0.16, b: 0.84 },
+    { r: 0.12, g: 0.88, b: 0.95 },
+    { r: 0.18, g: 0.45, b: 0.98 },
+    { r: 0.56, g: 0.92, b: 0.18 },
+    { r: 0.98, g: 0.78, b: 0.14 },
+    { r: 0.96, g: 0.22, b: 0.30 },
+    { r: 0.14, g: 0.82, b: 0.56 },
+    { r: 0.62, g: 0.24, b: 0.98 },
+  ];
+
   const state = {
-    mode: 'idle', // 'idle' | 'cpu' | 'gpu' | 'image' | 'dom' | 'auto-cpu' | 'auto-gpu' | 'auto-image' | 'auto-dom' | 'done'
+    mode: 'idle', // 'idle' | 'cpu' | 'gpu' | 'image' | 'dom' | 'fluid' | 'auto-cpu' | 'auto-gpu' | 'auto-image' | 'auto-dom' | 'auto-fluid' | 'done'
     cpuScore: 0,
     gpuScore: 0,
     imageScore: 0,
     domScore: 0,
+    fluidScore: 0,
     cpuMaxCircles: 0,
     cpuAvgCircles: 0,
     cpuOpsPerSec: 0,
@@ -44,6 +56,7 @@
     gpuResolution: '1920×1080',
     imageMpPerSec: 0,
     domElementsPerSec: 0,
+    fluidStepsPerSec: 0,
     history: loadHistory(),
   };
 
@@ -53,6 +66,7 @@
     stripGpu: document.getElementById('strip-gpu'),
     stripImage: document.getElementById('strip-image'),
     stripDom: document.getElementById('strip-dom'),
+    stripFluid: document.getElementById('strip-fluid'),
     stripTotal: document.getElementById('strip-total'),
     stripStatus: document.getElementById('strip-status'),
     btnAuto: document.getElementById('btn-auto'),
@@ -120,20 +134,56 @@
     btnDomStart: document.getElementById('btn-dom-start'),
     btnDomReset: document.getElementById('btn-dom-reset'),
 
+    fluidCanvas: document.getElementById('fluid-canvas'),
+    fluidResBadge: document.getElementById('fluid-res-badge'),
+    fluidStateLabel: document.getElementById('fluid-state-label'),
+    fluidHint: document.getElementById('fluid-hint'),
+    fluidDrawerBody: document.getElementById('fluid-drawer-body'),
+    btnFluidOpen: document.getElementById('btn-fluid-open'),
+    btnFluidToggle: document.getElementById('btn-fluid-toggle'),
+    btnFluidSplats: document.getElementById('btn-fluid-splats'),
+    fluidResSelect: document.getElementById('fluid-res-select'),
+    fluidDensity: document.getElementById('fluid-density'),
+    fluidDensityVal: document.getElementById('fluid-density-val'),
+    fluidVelocity: document.getElementById('fluid-velocity'),
+    fluidVelocityVal: document.getElementById('fluid-velocity-val'),
+    fluidPressure: document.getElementById('fluid-pressure'),
+    fluidPressureVal: document.getElementById('fluid-pressure-val'),
+    fluidVorticity: document.getElementById('fluid-vorticity'),
+    fluidVorticityVal: document.getElementById('fluid-vorticity-val'),
+    fluidRadius: document.getElementById('fluid-radius'),
+    fluidRadiusVal: document.getElementById('fluid-radius-val'),
+    fluidShading: document.getElementById('fluid-shading'),
+    fluidColorful: document.getElementById('fluid-colorful'),
+    fluidTimer: document.getElementById('fluid-timer'),
+    fluidProgress: document.getElementById('fluid-progress'),
+    fluidScore: document.getElementById('fluid-score'),
+    fluidStepsSec: document.getElementById('fluid-steps-sec'),
+    fluidFps: document.getElementById('fluid-fps'),
+    fluidMs: document.getElementById('fluid-ms'),
+    fluidTotalSteps: document.getElementById('fluid-total-steps'),
+    fluidTechLabel: document.getElementById('fluid-tech-label'),
+    fluidGridSpec: document.getElementById('fluid-grid-spec'),
+    btnFluidStart: document.getElementById('btn-fluid-start'),
+    btnFluidReset: document.getElementById('btn-fluid-reset'),
+
     totalScore: document.getElementById('total-score'),
     totalTier: document.getElementById('total-tier'),
     totalCpuVal: document.getElementById('total-cpu-val'),
     totalGpuVal: document.getElementById('total-gpu-val'),
     totalImageVal: document.getElementById('total-image-val'),
     totalDomVal: document.getElementById('total-dom-val'),
+    totalFluidVal: document.getElementById('total-fluid-val'),
     totalCpuBar: document.getElementById('total-cpu-bar'),
     totalGpuBar: document.getElementById('total-gpu-bar'),
     totalImageBar: document.getElementById('total-image-bar'),
     totalDomBar: document.getElementById('total-dom-bar'),
+    totalFluidBar: document.getElementById('total-fluid-bar'),
     stepCpu: document.getElementById('step-cpu'),
     stepGpu: document.getElementById('step-gpu'),
     stepImage: document.getElementById('step-image'),
     stepDom: document.getElementById('step-dom'),
+    stepFluid: document.getElementById('step-fluid'),
     stepDone: document.getElementById('step-done'),
 
     historyBody: document.getElementById('history-body'),
@@ -162,6 +212,7 @@
   let gpuElapsedCurrent = 0;
   let imageElapsedCurrent = 0;
   let domElapsedCurrent = 0;
+  let fluidElapsedCurrent = 0;
   let confirmCancelActive = false;
   let stayMessageTimer = 0;
   let stayMessageActive = false;
@@ -210,26 +261,35 @@
       title = '4. DOM Rendering Test (30s)';
       elapsed = domElapsedCurrent;
       accent = '#fb923c';
+    } else if (state.mode === 'fluid') {
+      title = '5. Fluid Simulation Test (30s)';
+      elapsed = fluidElapsedCurrent;
+      accent = '#ec4899';
     } else if (state.mode === 'auto-cpu') {
-      title = 'Chạy Auto (120s) — Bước 1/4: CPU TEST';
+      title = 'Chạy Auto (150s) — Bước 1/5: CPU TEST';
       elapsed = cpuElapsedCurrent;
       total = AUTO_DURATION_SEC;
       accent = '#f59e0b';
     } else if (state.mode === 'auto-gpu') {
-      title = 'Chạy Auto (120s) — Bước 2/4: GPU TEST';
+      title = 'Chạy Auto (150s) — Bước 2/5: GPU TEST';
       elapsed = DURATION_SEC + gpuElapsedCurrent;
       total = AUTO_DURATION_SEC;
       accent = '#06b6d4';
     } else if (state.mode === 'auto-image') {
-      title = 'Chạy Auto (120s) — Bước 3/4: Image Processing Test';
+      title = 'Chạy Auto (150s) — Bước 3/5: Image Processing Test';
       elapsed = DURATION_SEC * 2 + imageElapsedCurrent;
       total = AUTO_DURATION_SEC;
       accent = '#a78bfa';
     } else if (state.mode === 'auto-dom') {
-      title = 'Chạy Auto (120s) — Bước 4/4: DOM Rendering Test';
+      title = 'Chạy Auto (150s) — Bước 4/5: DOM Rendering Test';
       elapsed = DURATION_SEC * 3 + domElapsedCurrent;
       total = AUTO_DURATION_SEC;
       accent = '#fb923c';
+    } else if (state.mode === 'auto-fluid') {
+      title = 'Chạy Auto (150s) — Bước 5/5: Fluid Simulation Test';
+      elapsed = DURATION_SEC * 4 + fluidElapsedCurrent;
+      total = AUTO_DURATION_SEC;
+      accent = '#ec4899';
     }
 
     const remaining = Math.max(0, total - elapsed);
@@ -253,9 +313,12 @@
     } else if (state.mode === 'image' || state.mode === 'auto-image') {
       el.lockMetricLeft.textContent = `FPS: ${el.imageFps.textContent} · ${el.imageMs.textContent} ms · ${el.imageMp.textContent} MP/s · Ổn định: ${el.imageStability.textContent}`;
       el.lockMetricRight.textContent = `Điểm: ${fmt(state.imageScore)}`;
-    } else {
+    } else if (state.mode === 'dom' || state.mode === 'auto-dom') {
       el.lockMetricLeft.textContent = `Elements/s: ${el.domEps.textContent} · ${el.domMs.textContent} ms · FPS: ${el.domFps.textContent}`;
       el.lockMetricRight.textContent = `Score: ${fmt(state.domScore)}`;
+    } else {
+      el.lockMetricLeft.textContent = `Steps/s: ${el.fluidStepsSec.textContent} · FPS: ${el.fluidFps.textContent} · Lưới: ${fluidConfig.simResolution}×${fluidConfig.simResolution}`;
+      el.lockMetricRight.textContent = `Score: ${fmt(state.fluidScore)}`;
     }
   }
 
@@ -287,7 +350,7 @@
   }
 
   function calcTotal() {
-    return state.cpuScore + state.gpuScore + state.imageScore + state.domScore;
+    return state.cpuScore + state.gpuScore + state.imageScore + state.domScore + state.fluidScore;
   }
 
   function pushHistory(mode) {
@@ -299,11 +362,13 @@
       gpuScore: state.gpuScore,
       imageScore: state.imageScore,
       domScore: state.domScore,
+      fluidScore: state.fluidScore,
       totalScore: total,
       maxCircles: state.cpuMaxCircles,
       gpuFps: state.gpuAvgFps,
       imageMpPerSec: state.imageMpPerSec,
       domElementsPerSec: state.domElementsPerSec,
+      fluidStepsPerSec: state.fluidStepsPerSec,
     };
     state.history.unshift(record);
     state.history = state.history.slice(0, 12);
@@ -313,12 +378,12 @@
 
   function renderHistory() {
     if (!state.history.length) {
-      el.historyBody.innerHTML = '<tr><td colspan="9" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>';
+      el.historyBody.innerHTML = '<tr><td colspan="10" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>';
       return;
     }
     el.historyBody.innerHTML = state.history
       .map((r) => {
-        const modeMap = { auto: 'Auto (4 bài)', cpu: 'CPU', gpu: 'GPU', image: 'Image', dom: 'DOM' };
+        const modeMap = { auto: 'Auto (5 bài)', cpu: 'CPU', gpu: 'GPU', image: 'Image', dom: 'DOM', fluid: 'Fluid' };
         const modeLabel = modeMap[r.mode] || r.mode;
         return `
           <tr>
@@ -328,6 +393,7 @@
             <td class="num">${fmt(r.gpuScore)}</td>
             <td class="num">${fmt(r.imageScore || 0)}</td>
             <td class="num">${fmt(r.domScore || 0)}</td>
+            <td class="num">${fmt(r.fluidScore || 0)}</td>
             <td class="num"><strong>${fmt(r.totalScore)}</strong></td>
             <td class="num">${fmt(r.maxCircles)}</td>
             <td class="num">${(r.gpuFps || 0).toFixed(1)}</td>
@@ -338,9 +404,9 @@
 
   function classifyTotal(total) {
     if (total <= 0) return 'Chưa có điểm — nhấn Start hoặc Auto để bắt đầu.';
-    if (total >= 24000) return 'Xuất sắc — Hiệu năng CPU, đồ họa 1080p, lọc ảnh 1080p và DOM vượt trội.';
-    if (total >= 15000) return 'Rất mạnh — Xử lý mượt mà cả tính toán, đồ họa, lọc ảnh và DOM.';
-    if (total >= 8000) return 'Khá tốt — Cân bằng tốt cho tác vụ đồ họa, đa phương tiện và giao diện web.';
+    if (total >= 30000) return 'Xuất sắc — Hiệu năng CPU, đồ họa 1080p, lọc ảnh, DOM và chất lỏng vượt trội.';
+    if (total >= 19000) return 'Rất mạnh — Xử lý mượt mà cả tính toán, đồ họa, lọc ảnh, DOM và chất lỏng.';
+    if (total >= 10000) return 'Khá tốt — Cân bằng tốt cho tác vụ đồ họa, đa phương tiện và giao diện web.';
     return 'Cơ bản — Hoàn thành bài kiểm tra ở mức tải tự cân bằng.';
   }
 
@@ -350,6 +416,7 @@
     el.stripGpu.textContent = state.gpuScore > 0 ? fmt(state.gpuScore) : '—';
     el.stripImage.textContent = state.imageScore > 0 ? fmt(state.imageScore) : '—';
     el.stripDom.textContent = state.domScore > 0 ? fmt(state.domScore) : '—';
+    el.stripFluid.textContent = state.fluidScore > 0 ? fmt(state.fluidScore) : '—';
     el.stripTotal.textContent = total > 0 ? fmt(total) : '—';
 
     el.totalScore.textContent = fmt(total);
@@ -358,17 +425,20 @@
     el.totalGpuVal.textContent = fmt(state.gpuScore);
     el.totalImageVal.textContent = fmt(state.imageScore);
     el.totalDomVal.textContent = fmt(state.domScore);
+    el.totalFluidVal.textContent = fmt(state.fluidScore);
 
-    const refMax = Math.max(state.cpuScore, state.gpuScore, state.imageScore, state.domScore, 8000);
+    const refMax = Math.max(state.cpuScore, state.gpuScore, state.imageScore, state.domScore, state.fluidScore, 8000);
     el.totalCpuBar.style.transform = `scaleX(${clamp(state.cpuScore / refMax, 0, 1)})`;
     el.totalGpuBar.style.transform = `scaleX(${clamp(state.gpuScore / refMax, 0, 1)})`;
     el.totalImageBar.style.transform = `scaleX(${clamp(state.imageScore / refMax, 0, 1)})`;
     el.totalDomBar.style.transform = `scaleX(${clamp(state.domScore / refMax, 0, 1)})`;
+    el.totalFluidBar.style.transform = `scaleX(${clamp(state.fluidScore / refMax, 0, 1)})`;
 
     el.stepCpu.classList.toggle('active', state.mode === 'auto-cpu' || state.mode === 'cpu');
     el.stepGpu.classList.toggle('active', state.mode === 'auto-gpu' || state.mode === 'gpu');
     el.stepImage.classList.toggle('active', state.mode === 'auto-image' || state.mode === 'image');
     el.stepDom.classList.toggle('active', state.mode === 'auto-dom' || state.mode === 'dom');
+    el.stepFluid.classList.toggle('active', state.mode === 'auto-fluid' || state.mode === 'fluid');
     el.stepDone.classList.toggle('active', state.mode === 'done' && total > 0);
 
     const statusMap = {
@@ -377,10 +447,12 @@
       gpu: 'Đang chạy GPU',
       image: 'Đang chạy Image',
       dom: 'Đang chạy DOM',
-      'auto-cpu': 'Auto 1/4 · CPU',
-      'auto-gpu': 'Auto 2/4 · GPU',
-      'auto-image': 'Auto 3/4 · Image',
-      'auto-dom': 'Auto 4/4 · DOM',
+      fluid: 'Đang chạy Fluid',
+      'auto-cpu': 'Auto 1/5 · CPU',
+      'auto-gpu': 'Auto 2/5 · GPU',
+      'auto-image': 'Auto 3/5 · Image',
+      'auto-dom': 'Auto 4/5 · DOM',
+      'auto-fluid': 'Auto 5/5 · Fluid',
       done: 'Hoàn tất',
     };
     el.stripStatus.textContent = statusMap[state.mode] || 'Sẵn sàng';
@@ -389,31 +461,33 @@
     const gpuRunning = state.mode === 'gpu' || state.mode === 'auto-gpu';
     const imageRunning = state.mode === 'image' || state.mode === 'auto-image';
     const domRunning = state.mode === 'dom' || state.mode === 'auto-dom';
+    const fluidRunning = state.mode === 'fluid' || state.mode === 'auto-fluid';
     const autoRunning =
       state.mode === 'auto-cpu' ||
       state.mode === 'auto-gpu' ||
       state.mode === 'auto-image' ||
-      state.mode === 'auto-dom';
+      state.mode === 'auto-dom' ||
+      state.mode === 'auto-fluid';
 
     el.btnCpuStart.textContent = cpuRunning ? 'Stop' : 'Start';
     el.btnCpuStart.classList.toggle('btn-stop', cpuRunning);
     el.btnCpuStart.classList.toggle('btn-amber', !cpuRunning);
     el.cpuStateLabel.textContent = cpuRunning
-      ? state.mode === 'auto-cpu' ? 'Auto 1/4' : 'Đang chạy'
+      ? state.mode === 'auto-cpu' ? 'Auto 1/5' : 'Đang chạy'
       : cpuElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : cpuElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
 
     el.btnGpuStart.textContent = gpuRunning ? 'Stop' : 'Start';
     el.btnGpuStart.classList.toggle('btn-stop', gpuRunning);
     el.btnGpuStart.classList.toggle('btn-cyan', !gpuRunning);
     el.gpuStateLabel.textContent = gpuRunning
-      ? state.mode === 'auto-gpu' ? 'Auto 2/4' : 'Đang chạy'
+      ? state.mode === 'auto-gpu' ? 'Auto 2/5' : 'Đang chạy'
       : gpuElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : gpuElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
 
     el.btnImageStart.textContent = imageRunning ? 'Stop' : 'Start';
     el.btnImageStart.classList.toggle('btn-stop', imageRunning);
     el.btnImageStart.classList.toggle('btn-violet', !imageRunning);
     el.imageStateLabel.textContent = imageRunning
-      ? state.mode === 'auto-image' ? 'Auto 3/4' : 'Đang chạy'
+      ? state.mode === 'auto-image' ? 'Auto 3/5' : 'Đang chạy'
       : imageElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : imageElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
 
     el.btnDomStart.textContent = domRunning ? 'Stop' : 'Start';
@@ -424,11 +498,32 @@
       el.domPresets.querySelectorAll('button').forEach((b) => { b.disabled = domRunning; });
     }
     el.domStateLabel.textContent = domRunning
-      ? state.mode === 'auto-dom' ? 'Auto 4/4' : 'Đang chạy'
+      ? state.mode === 'auto-dom' ? 'Auto 4/5' : 'Đang chạy'
       : domElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : domElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
 
+    if (el.btnFluidStart) {
+      el.btnFluidStart.textContent = fluidRunning ? 'Stop' : 'Start';
+      el.btnFluidStart.classList.toggle('btn-stop', fluidRunning);
+      el.btnFluidStart.classList.toggle('btn-pink', !fluidRunning);
+      el.fluidStateLabel.textContent = fluidRunning
+        ? state.mode === 'auto-fluid' ? 'Auto 5/5' : 'Đang chạy'
+        : fluidElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : fluidElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
+      if (el.fluidHint) el.fluidHint.classList.toggle('hidden', fluidRunning);
+      [
+        el.fluidResSelect,
+        el.fluidDensity,
+        el.fluidVelocity,
+        el.fluidPressure,
+        el.fluidVorticity,
+        el.fluidRadius,
+        el.fluidShading,
+        el.fluidColorful,
+        el.btnFluidSplats,
+      ].forEach((ctrl) => { if (ctrl) ctrl.disabled = fluidRunning; });
+    }
+
     el.btnAuto.textContent = autoRunning ? 'Stop Auto' : 'Auto';
-    el.btnAutoSecondary.textContent = autoRunning ? 'Dừng Auto' : 'Chạy Auto (120s)';
+    el.btnAutoSecondary.textContent = autoRunning ? 'Dừng Auto' : 'Chạy Auto (150s)';
     updateLockOverlay();
     syncWakeLock();
   }
@@ -1654,9 +1749,13 @@
     if (elapsedSec >= DURATION_SEC) {
       const wasAuto = state.mode === 'auto-dom';
       domElapsedCurrent = DURATION_SEC;
-      state.mode = 'done';
-      pushHistory(wasAuto ? 'auto' : 'dom');
-      updateSummaryUI();
+      if (wasAuto) {
+        startFluidTest(true);
+      } else {
+        state.mode = 'done';
+        pushHistory('dom');
+        updateSummaryUI();
+      }
       return;
     }
 
@@ -1680,17 +1779,433 @@
     domTimerId = window.setTimeout(domTick, 16);
   }
 
+  // ==================== 5. FLUID SIMULATION TEST (Navier-Stokes WebGL + 2D fallback) ====================
+  const fluidConfig = {
+    simResolution: 128,
+    densityDiffusion: 1.0,
+    velocityDiffusion: 0.2,
+    pressure: 0.8,
+    vorticity: 30,
+    splatRadius: 0.25,
+    shading: true,
+    colorful: true,
+    pressureIterations: 16,
+  };
+  let fluidSolver = null;
+  let fluidRaf = 0;
+  let fluidStartTime = 0;
+  let fluidLastFrameTime = 0;
+  let fluidTotalSteps = 0;
+  let fluidTotalFrames = 0;
+  let fluidEmaFrameMs = 16.67;
+  let fluidEmaStepsPerSec = 0;
+  let fluidLastReportTime = 0;
+  let fluidSplatSeed = 10;
+  const fluidPointer = { active: false, x: 0.5, y: 0.5, colorIdx: 0 };
+
+  function pickFluidColor(idx) {
+    if (!fluidConfig.colorful) return { r: 0.28, g: 0.72, b: 0.96 };
+    return FLUID_PALETTE[Math.abs(Math.floor(idx)) % FLUID_PALETTE.length];
+  }
+
+  function generateFluidSplats(seed, count) {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const k = seed * 1.6180339 + i * 2.3999632;
+      const x = 0.14 + 0.72 * (0.5 + 0.44 * Math.sin(k * 1.13 + i * 0.9));
+      const y = 0.16 + 0.68 * (0.5 + 0.44 * Math.cos(k * 0.89 - i * 1.2));
+      const angle = k * 1.7 + Math.sin(seed * 0.23 + i) * 1.4;
+      const power = 620 + (Math.abs(seed * 7 + i * 13) % 5) * 140;
+      out.push({ x, y, dx: Math.cos(angle) * power, dy: Math.sin(angle) * power, color: pickFluidColor(seed + i) });
+    }
+    return out;
+  }
+
+  function calcFluidScore(stepsPerSec, fps, res) {
+    if (stepsPerSec <= 0 && fps <= 0) return 0;
+    const w = Math.pow(clamp(res, 64, 256) / 128, 0.85);
+    return Math.max(0, Math.round(stepsPerSec * 56 * w + fps * 22 * Math.min(1.4, w)));
+  }
+
+  function createFluid2DFallback(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    let ribbons = [];
+    let t = 0;
+    const addRibbon = (x, y, dx, dy, color, radius) => {
+      ribbons.push({
+        x: x * canvas.width,
+        y: (1 - y) * canvas.height,
+        vx: dx * 0.22,
+        vy: -dy * 0.22,
+        life: 0,
+        maxLife: 1.6,
+        radius: Math.max(18, radius * Math.min(canvas.width, canvas.height) * 0.35),
+        color,
+      });
+      if (ribbons.length > 260) ribbons = ribbons.slice(-260);
+    };
+    const randomSplats = (count, seed) => {
+      generateFluidSplats(seed || 1, count).forEach((s) => addRibbon(s.x, s.y, s.dx, s.dy, s.color, fluidConfig.splatRadius));
+    };
+    const step = (dt, burstSeed) => {
+      const safeDt = Math.min(0.033, Math.max(0.008, dt));
+      t += safeDt;
+      if (burstSeed !== null) randomSplats(2, burstSeed);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = `rgba(4,6,10,${Math.min(0.18, 0.04 * fluidConfig.densityDiffusion)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalCompositeOperation = 'lighter';
+      const w = canvas.width;
+      const h = canvas.height;
+      const curlAmt = fluidConfig.vorticity * 0.12;
+      const alive = [];
+      for (const p of ribbons) {
+        p.life += safeDt;
+        if (p.life > p.maxLife) continue;
+        p.vx = (p.vx + Math.sin((p.y / h) * 7.9 + t * 0.8) * curlAmt * 14 * safeDt) * Math.max(0.9, 1 - fluidConfig.velocityDiffusion * safeDt * 0.35);
+        p.vy = (p.vy + Math.cos((p.x / w) * 7.1 - t * 0.7) * curlAmt * 14 * safeDt) * Math.max(0.9, 1 - fluidConfig.velocityDiffusion * safeDt * 0.35);
+        p.x = (p.x + p.vx * safeDt + w) % w;
+        p.y = (p.y + p.vy * safeDt + h) % h;
+        const a = Math.sin((p.life / p.maxLife) * Math.PI) * 0.24;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
+        const r = Math.round(p.color.r * 255), gr = Math.round(p.color.g * 255), b = Math.round(p.color.b * 255);
+        g.addColorStop(0, `rgba(${r},${gr},${b},${a.toFixed(3)})`);
+        g.addColorStop(1, `rgba(${r},${gr},${b},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        alive.push(p);
+      }
+      ribbons = alive;
+      ctx.globalCompositeOperation = 'source-over';
+    };
+    ctx.fillStyle = '#04060a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    randomSplats(14, 3);
+    for (let i = 0; i < 18; i++) step(0.016, null);
+    return {
+      rendererMode: 'Canvas 2D',
+      isSw: true,
+      step,
+      splat: addRibbon,
+      randomSplats,
+      reset: () => {
+        ribbons = [];
+        ctx.fillStyle = '#04060a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        randomSplats(14, 3);
+        for (let i = 0; i < 18; i++) step(0.016, null);
+      },
+      resize: (w, h) => {
+        canvas.width = Math.max(320, Math.round(w));
+        canvas.height = Math.max(180, Math.round(h));
+      },
+    };
+  }
+
+  function initFluidSolver() {
+    const canvas = el.fluidCanvas;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.max(640, Math.round((rect.width || 1200) * dpr));
+    canvas.height = Math.max(320, Math.round((rect.height || 400) * dpr));
+
+    const attrs = { alpha: false, depth: false, stencil: false, antialias: false, preserveDrawingBuffer: true };
+    let fgl = null;
+    let isGl2 = false;
+    try {
+      const gl2 = canvas.getContext('webgl2', attrs);
+      if (gl2) { fgl = gl2; isGl2 = true; }
+      else { fgl = canvas.getContext('webgl', attrs) || canvas.getContext('experimental-webgl', attrs); }
+    } catch { fgl = null; }
+
+    if (!fgl) return createFluid2DFallback(canvas);
+
+    let rName = '';
+    try {
+      const dbg = fgl.getExtension('WEBGL_debug_renderer_info');
+      rName = dbg ? String(fgl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(fgl.getParameter(fgl.RENDERER) || '');
+    } catch { rName = ''; }
+    const isSw = /swiftshader|llvmpipe|software|subzero|mesa offscreen|microsoft basic render/i.test(rName);
+
+    const testRT = (intF, fmt, type) => {
+      const t = fgl.createTexture(), fb = fgl.createFramebuffer();
+      fgl.bindTexture(fgl.TEXTURE_2D, t);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_MIN_FILTER, fgl.NEAREST);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_MAG_FILTER, fgl.NEAREST);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_WRAP_S, fgl.CLAMP_TO_EDGE);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_WRAP_T, fgl.CLAMP_TO_EDGE);
+      fgl.texImage2D(fgl.TEXTURE_2D, 0, intF, 4, 4, 0, fmt, type, null);
+      fgl.bindFramebuffer(fgl.FRAMEBUFFER, fb);
+      fgl.framebufferTexture2D(fgl.FRAMEBUFFER, fgl.COLOR_ATTACHMENT0, fgl.TEXTURE_2D, t, 0);
+      const ok = fgl.checkFramebufferStatus(fgl.FRAMEBUFFER) === fgl.FRAMEBUFFER_COMPLETE;
+      fgl.bindFramebuffer(fgl.FRAMEBUFFER, null);
+      fgl.deleteFramebuffer(fb);
+      fgl.deleteTexture(t);
+      return ok;
+    };
+
+    let texInt = 0, texFmt = fgl.RGBA, texType = 0, supLin = false;
+    if (isGl2) {
+      fgl.getExtension('EXT_color_buffer_float');
+      supLin = Boolean(fgl.getExtension('OES_texture_float_linear') || fgl.getExtension('OES_texture_half_float_linear'));
+      if (testRT(fgl.RGBA16F, fgl.RGBA, fgl.HALF_FLOAT)) { texInt = fgl.RGBA16F; texType = fgl.HALF_FLOAT; supLin = true; }
+      else if (testRT(fgl.RGBA32F, fgl.RGBA, fgl.FLOAT)) { texInt = fgl.RGBA32F; texType = fgl.FLOAT; }
+    } else {
+      const he = fgl.getExtension('OES_texture_half_float');
+      const hl = fgl.getExtension('OES_texture_half_float_linear');
+      if (he && testRT(fgl.RGBA, fgl.RGBA, he.HALF_FLOAT_OES)) { texInt = fgl.RGBA; texType = he.HALF_FLOAT_OES; supLin = Boolean(hl); }
+      else {
+        const fe = fgl.getExtension('OES_texture_float');
+        const fl = fgl.getExtension('OES_texture_float_linear');
+        if (fe && testRT(fgl.RGBA, fgl.RGBA, fgl.FLOAT)) { texInt = fgl.RGBA; texType = fgl.FLOAT; supLin = Boolean(fl); }
+      }
+    }
+    if (!texType) return createFluid2DFallback(canvas);
+
+    const compileSh = (type, src) => {
+      const sh = fgl.createShader(type);
+      fgl.shaderSource(sh, src);
+      fgl.compileShader(sh);
+      return fgl.getShaderParameter(sh, fgl.COMPILE_STATUS) ? sh : (fgl.deleteShader(sh), null);
+    };
+    const bVert = compileSh(fgl.VERTEX_SHADER, `precision highp float;attribute vec2 aPosition;varying vec2 vUv,vL,vR,vT,vB;uniform vec2 texelSize;void main(){vUv=aPosition*.5+.5;vL=vUv-vec2(texelSize.x,0.);vR=vUv+vec2(texelSize.x,0.);vT=vUv+vec2(0.,texelSize.y);vB=vUv-vec2(0.,texelSize.y);gl_Position=vec4(aPosition,0.,1.);}`);
+    if (!bVert) return createFluid2DFallback(canvas);
+
+    const mkProg = (fsSrc) => {
+      const fs = compileSh(fgl.FRAGMENT_SHADER, fsSrc);
+      if (!fs) return null;
+      const p = fgl.createProgram();
+      fgl.attachShader(p, bVert); fgl.attachShader(p, fs); fgl.linkProgram(p); fgl.deleteShader(fs);
+      if (!fgl.getProgramParameter(p, fgl.LINK_STATUS)) { fgl.deleteProgram(p); return null; }
+      const u = {};
+      const n = fgl.getProgramParameter(p, fgl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) { const info = fgl.getActiveUniform(p, i); if (info) u[info.name] = fgl.getUniformLocation(p, info.name); }
+      return { p, u, bind: () => fgl.useProgram(p) };
+    };
+
+    const pClear = mkProg(`precision mediump float;varying highp vec2 vUv;uniform sampler2D uTexture;uniform float value;void main(){gl_FragColor=value*texture2D(uTexture,vUv);}`);
+    const pSplat = mkProg(`precision highp float;varying vec2 vUv;uniform sampler2D uTarget;uniform float aspectRatio;uniform vec3 color;uniform vec2 point;uniform float radius;void main(){vec2 p=vUv-point;p.x*=aspectRatio;gl_FragColor=vec4(texture2D(uTarget,vUv).xyz+exp(-dot(p,p)/max(radius,1e-4))*color,1.);}`);
+    const pAdv = mkProg(`precision highp float;varying vec2 vUv;uniform sampler2D uVelocity,uSource;uniform vec2 texelSize,dyeTexelSize;uniform float dt,dissipation,manualBilinear;vec4 bl(sampler2D s,vec2 uv,vec2 ts){vec2 st=uv/ts-.5,i=floor(st),f=fract(st);return mix(mix(texture2D(s,(i+vec2(.5,.5))*ts),texture2D(s,(i+vec2(1.5,.5))*ts),f.x),mix(texture2D(s,(i+vec2(.5,1.5))*ts),texture2D(s,(i+vec2(1.5,1.5))*ts),f.x),f.y);}void main(){vec2 c=vUv-dt*texture2D(uVelocity,vUv).xy*texelSize;vec4 r=manualBilinear>.5?bl(uSource,c,dyeTexelSize):texture2D(uSource,c);gl_FragColor=r/(1.+dissipation*dt);}`);
+    const pDiv = mkProg(`precision mediump float;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uVelocity;void main(){float L=texture2D(uVelocity,vL).x,R=texture2D(uVelocity,vR).x,T=texture2D(uVelocity,vT).y,B=texture2D(uVelocity,vB).y;vec2 C=texture2D(uVelocity,vUv).xy;if(vL.x<0.)L=-C.x;if(vR.x>1.)R=-C.x;if(vT.y>1.)T=-C.y;if(vB.y<0.)B=-C.y;gl_FragColor=vec4(.5*(R-L+T-B),0.,0.,1.);}`);
+    const pCurl = mkProg(`precision mediump float;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uVelocity;void main(){gl_FragColor=vec4(.5*(texture2D(uVelocity,vR).y-texture2D(uVelocity,vL).y-texture2D(uVelocity,vT).x+texture2D(uVelocity,vB).x),0.,0.,1.);}`);
+    const pVort = mkProg(`precision highp float;varying vec2 vUv,vL,vR,vT,vB;uniform sampler2D uVelocity,uCurl;uniform float curl,dt;void main(){float L=texture2D(uCurl,vL).x,R=texture2D(uCurl,vR).x,T=texture2D(uCurl,vT).x,B=texture2D(uCurl,vB).x,C=texture2D(uCurl,vUv).x;vec2 f=.5*vec2(abs(T)-abs(B),abs(R)-abs(L));f/=length(f)+1e-4;f*=curl*C;f.y*=-1.;gl_FragColor=vec4(min(max(texture2D(uVelocity,vUv).xy+f*dt,-1000.),1000.),0.,1.);}`);
+    const pPres = mkProg(`precision mediump float;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uPressure,uDivergence;void main(){gl_FragColor=vec4((texture2D(uPressure,vL).x+texture2D(uPressure,vR).x+texture2D(uPressure,vB).x+texture2D(uPressure,vT).x-texture2D(uDivergence,vUv).x)*.25,0.,0.,1.);}`);
+    const pGrad = mkProg(`precision mediump float;varying highp vec2 vUv,vL,vR,vT,vB;uniform sampler2D uPressure,uVelocity;void main(){vec2 v=texture2D(uVelocity,vUv).xy-vec2(texture2D(uPressure,vR).x-texture2D(uPressure,vL).x,texture2D(uPressure,vT).x-texture2D(uPressure,vB).x);gl_FragColor=vec4(v,0.,1.);}`);
+    const pDisp = mkProg(`precision highp float;varying vec2 vUv,vL,vR,vT,vB;uniform sampler2D uTexture;uniform vec2 texelSize;uniform float shading;void main(){vec3 c=texture2D(uTexture,vUv).rgb;if(shading>.5){float dx=length(texture2D(uTexture,vR).rgb)-length(texture2D(uTexture,vL).rgb),dy=length(texture2D(uTexture,vT).rgb)-length(texture2D(uTexture,vB).rgb);c*=clamp(dot(normalize(vec3(dx,dy,length(texelSize)*1.4)),normalize(vec3(.18,.25,1.)))+.72,.65,1.28);}vec3 glow=(texture2D(uTexture,vL+vec2(-texelSize.x*2.,0.)).rgb+texture2D(uTexture,vR+vec2(texelSize.x*2.,0.)).rgb+texture2D(uTexture,vT+vec2(0.,texelSize.y*2.)).rgb+texture2D(uTexture,vB+vec2(0.,-texelSize.y*2.)).rgb)*.25;c=c+glow*.22;c=c/(c*.42+vec3(1.));gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(.92)),1.);}`);
+    fgl.deleteShader(bVert);
+    if (!pClear || !pSplat || !pAdv || !pDiv || !pCurl || !pVort || !pPres || !pGrad || !pDisp) return createFluid2DFallback(canvas);
+
+    const qb = fgl.createBuffer(), ib = fgl.createBuffer();
+    fgl.bindBuffer(fgl.ARRAY_BUFFER, qb);
+    fgl.bufferData(fgl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 1, 1, 1, 1, -1]), fgl.STATIC_DRAW);
+    fgl.bindBuffer(fgl.ELEMENT_ARRAY_BUFFER, ib);
+    fgl.bufferData(fgl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), fgl.STATIC_DRAW);
+    fgl.vertexAttribPointer(0, 2, fgl.FLOAT, false, 0, 0);
+    fgl.enableVertexAttribArray(0);
+
+    const blit = (t) => {
+      if (!t) { fgl.viewport(0, 0, fgl.drawingBufferWidth, fgl.drawingBufferHeight); fgl.bindFramebuffer(fgl.FRAMEBUFFER, null); }
+      else { fgl.viewport(0, 0, t.w, t.h); fgl.bindFramebuffer(fgl.FRAMEBUFFER, t.f); }
+      fgl.drawElements(fgl.TRIANGLES, 6, fgl.UNSIGNED_SHORT, 0);
+    };
+    const mkFbo = (w, h, filt) => {
+      fgl.activeTexture(fgl.TEXTURE0);
+      const tex = fgl.createTexture();
+      fgl.bindTexture(fgl.TEXTURE_2D, tex);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_MIN_FILTER, filt);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_MAG_FILTER, filt);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_WRAP_S, fgl.CLAMP_TO_EDGE);
+      fgl.texParameteri(fgl.TEXTURE_2D, fgl.TEXTURE_WRAP_T, fgl.CLAMP_TO_EDGE);
+      fgl.texImage2D(fgl.TEXTURE_2D, 0, texInt, w, h, 0, texFmt, texType, null);
+      const fb = fgl.createFramebuffer();
+      fgl.bindFramebuffer(fgl.FRAMEBUFFER, fb);
+      fgl.framebufferTexture2D(fgl.FRAMEBUFFER, fgl.COLOR_ATTACHMENT0, fgl.TEXTURE_2D, tex, 0);
+      fgl.viewport(0, 0, w, h); fgl.clear(fgl.COLOR_BUFFER_BIT);
+      return { t: tex, f: fb, w, h, tx: 1 / w, ty: 1 / h, attach: (u) => (fgl.activeTexture(fgl.TEXTURE0 + u), fgl.bindTexture(fgl.TEXTURE_2D, tex), u) };
+    };
+    const mkDbl = (w, h, filt) => {
+      let a = mkFbo(w, h, filt), b = mkFbo(w, h, filt);
+      return { w, h, tx: a.tx, ty: a.ty, get read() { return a; }, get write() { return b; }, swap() { const tmp = a; a = b; b = tmp; } };
+    };
+    const freeF = (x) => { if (x) { fgl.deleteFramebuffer(x.f); fgl.deleteTexture(x.t); } };
+    const dims = (res) => { const a = Math.max(1, canvas.width) / Math.max(1, canvas.height); return a >= 1 ? { w: Math.round(res * a), h: res } : { w: res, h: Math.round(res / a) }; };
+
+    let vel, dye, div, curl, pres, curRes = fluidConfig.simResolution;
+    const alloc = (res) => {
+      const s = dims(res);
+      const d = dims(Math.min(isSw ? 384 : 768, Math.round(res * (isSw ? 2.0 : 3.2))));
+      const flt = supLin ? fgl.LINEAR : fgl.NEAREST;
+      vel = mkDbl(s.w, s.h, flt); dye = mkDbl(d.w, d.h, flt);
+      div = mkFbo(s.w, s.h, fgl.NEAREST); curl = mkFbo(s.w, s.h, fgl.NEAREST); pres = mkDbl(s.w, s.h, fgl.NEAREST);
+      curRes = res;
+    };
+    const freeAll = () => { if (vel) { freeF(vel.read); freeF(vel.write); } if (dye) { freeF(dye.read); freeF(dye.write); } freeF(div); freeF(curl); if (pres) { freeF(pres.read); freeF(pres.write); } };
+    alloc(fluidConfig.simResolution);
+
+    const splat = (x, y, dx, dy, c, r) => {
+      const asp = Math.max(1, canvas.width) / Math.max(1, canvas.height);
+      const cr = (r / 100) * (asp > 1 ? asp : 1);
+      pSplat.bind();
+      fgl.uniform1i(pSplat.u.uTarget, vel.read.attach(0));
+      fgl.uniform1f(pSplat.u.aspectRatio, asp);
+      fgl.uniform2f(pSplat.u.point, x, y);
+      fgl.uniform3f(pSplat.u.color, dx, dy, 0);
+      fgl.uniform1f(pSplat.u.radius, cr);
+      blit(vel.write); vel.swap();
+      fgl.uniform1i(pSplat.u.uTarget, dye.read.attach(0));
+      fgl.uniform3f(pSplat.u.color, c.r, c.g, c.b);
+      blit(dye.write); dye.swap();
+    };
+    const randomSplats = (count, seed) => {
+      generateFluidSplats(seed || 1, count).forEach((s) => splat(s.x, s.y, s.dx, s.dy, s.color, fluidConfig.splatRadius * 1.45));
+    };
+    const render = () => {
+      pDisp.bind();
+      fgl.uniform2f(pDisp.u.texelSize, dye.tx, dye.ty);
+      fgl.uniform1i(pDisp.u.uTexture, dye.read.attach(0));
+      fgl.uniform1f(pDisp.u.shading, fluidConfig.shading ? 1 : 0);
+      blit(null);
+    };
+    const step = (dt, burstSeed) => {
+      if (fluidConfig.simResolution !== curRes) { freeAll(); alloc(fluidConfig.simResolution); }
+      const sdt = Math.min(0.033, Math.max(0.004, dt));
+      if (burstSeed !== null) randomSplats(2, burstSeed);
+      fgl.disable(fgl.BLEND);
+      pCurl.bind(); fgl.uniform2f(pCurl.u.texelSize, vel.tx, vel.ty); fgl.uniform1i(pCurl.u.uVelocity, vel.read.attach(0)); blit(curl);
+      pVort.bind(); fgl.uniform2f(pVort.u.texelSize, vel.tx, vel.ty); fgl.uniform1i(pVort.u.uVelocity, vel.read.attach(0)); fgl.uniform1i(pVort.u.uCurl, curl.attach(1)); fgl.uniform1f(pVort.u.curl, fluidConfig.vorticity); fgl.uniform1f(pVort.u.dt, sdt); blit(vel.write); vel.swap();
+      pDiv.bind(); fgl.uniform2f(pDiv.u.texelSize, vel.tx, vel.ty); fgl.uniform1i(pDiv.u.uVelocity, vel.read.attach(0)); blit(div);
+      pClear.bind(); fgl.uniform1i(pClear.u.uTexture, pres.read.attach(0)); fgl.uniform1f(pClear.u.value, fluidConfig.pressure); blit(pres.write); pres.swap();
+      pPres.bind(); fgl.uniform2f(pPres.u.texelSize, vel.tx, vel.ty); fgl.uniform1i(pPres.u.uDivergence, div.attach(0));
+      const iters = isSw ? 8 : fluidConfig.pressureIterations;
+      for (let i = 0; i < iters; i++) { fgl.uniform1i(pPres.u.uPressure, pres.read.attach(1)); blit(pres.write); pres.swap(); }
+      pGrad.bind(); fgl.uniform2f(pGrad.u.texelSize, vel.tx, vel.ty); fgl.uniform1i(pGrad.u.uPressure, pres.read.attach(0)); fgl.uniform1i(pGrad.u.uVelocity, vel.read.attach(1)); blit(vel.write); vel.swap();
+      pAdv.bind(); fgl.uniform2f(pAdv.u.texelSize, vel.tx, vel.ty); fgl.uniform2f(pAdv.u.dyeTexelSize, vel.tx, vel.ty); fgl.uniform1f(pAdv.u.manualBilinear, supLin ? 0 : 1);
+      const vid = vel.read.attach(0); fgl.uniform1i(pAdv.u.uVelocity, vid); fgl.uniform1i(pAdv.u.uSource, vid); fgl.uniform1f(pAdv.u.dt, sdt); fgl.uniform1f(pAdv.u.dissipation, fluidConfig.velocityDiffusion); blit(vel.write); vel.swap();
+      fgl.uniform2f(pAdv.u.dyeTexelSize, dye.tx, dye.ty); fgl.uniform1i(pAdv.u.uVelocity, vel.read.attach(0)); fgl.uniform1i(pAdv.u.uSource, dye.read.attach(1)); fgl.uniform1f(pAdv.u.dissipation, fluidConfig.densityDiffusion * 0.42); blit(dye.write); dye.swap();
+      render();
+    };
+    const seed = () => {
+      const hero = [
+        [0.22, 0.34, 420, 640, 0], [0.34, 0.56, 540, -320, 2], [0.24, 0.78, 620, -260, 5], [0.48, 0.28, -380, 660, 1],
+        [0.56, 0.62, 460, 420, 3], [0.68, 0.46, -520, 440, 4], [0.74, 0.76, -440, -460, 0], [0.40, 0.46, 360, 520, 6],
+        [0.16, 0.52, 520, 280, 7], [0.60, 0.24, -300, 560, 1], [0.42, 0.74, 520, -440, 3], [0.80, 0.26, -580, 260, 5],
+      ];
+      hero.forEach((h) => splat(h[0], h[1], h[2], h[3], pickFluidColor(h[4]), fluidConfig.splatRadius * 1.9));
+      for (let i = 0; i < (isSw ? 10 : 22); i++) step(0.016, null);
+    };
+    seed();
+    return {
+      rendererMode: isGl2 ? 'WebGL2' : 'WebGL',
+      isSw,
+      step,
+      splat,
+      randomSplats,
+      reset: () => { freeAll(); alloc(fluidConfig.simResolution); seed(); },
+      resize: (w, h) => {
+        canvas.width = Math.max(640, Math.round(w));
+        canvas.height = Math.max(320, Math.round(h));
+        if (fluidConfig.simResolution !== curRes) { freeAll(); alloc(fluidConfig.simResolution); }
+        render();
+      },
+    };
+  }
+
+  function syncFluidBadges() {
+    if (!fluidSolver) return;
+    const modeText = `${fluidSolver.rendererMode}${fluidSolver.isSw ? ' (SW)' : ''}`;
+    if (el.fluidResBadge) el.fluidResBadge.textContent = `${fluidConfig.simResolution} × ${fluidConfig.simResolution} · ${modeText}`;
+    if (el.fluidTechLabel) el.fluidTechLabel.textContent = `${fluidSolver.rendererMode} Shader (Jacobi)`;
+    if (el.fluidGridSpec) el.fluidGridSpec.textContent = `${fluidConfig.simResolution} × ${fluidConfig.simResolution}`;
+  }
+
+  function fluidLoop(now) {
+    if (state.mode !== 'fluid' && state.mode !== 'auto-fluid') return;
+    if (!fluidSolver) return;
+    const rawDtMs = Math.max(1, now - fluidLastFrameTime);
+    fluidLastFrameTime = now;
+    const dtSec = Math.min(0.05, rawDtMs / 1000);
+    const burst = fluidTotalSteps % 14 === 0 ? Math.floor(fluidTotalSteps / 14) + 1 : null;
+    const sub = fluidSolver.isSw ? 1 : 2;
+    for (let i = 0; i < sub; i++) {
+      fluidSolver.step(dtSec / sub, i === 0 ? burst : null);
+      fluidTotalSteps += 1;
+    }
+    fluidTotalFrames += 1;
+    const stepMs = Math.max(0.5, performance.now() - now);
+    fluidEmaFrameMs = fluidEmaFrameMs * 0.8 + rawDtMs * 0.2;
+    const elapsedRaw = (now - fluidStartTime) / 1000;
+    const clampedElapsed = Math.min(DURATION_SEC, elapsedRaw);
+    fluidElapsedCurrent = clampedElapsed;
+    const instSps = fluidTotalSteps / Math.max(0.001, elapsedRaw);
+    fluidEmaStepsPerSec = fluidEmaStepsPerSec > 0 ? fluidEmaStepsPerSec * 0.78 + instSps * 0.22 : instSps;
+
+    if (now - fluidLastReportTime >= 90 || elapsedRaw >= DURATION_SEC) {
+      fluidLastReportTime = now;
+      const avgFps = fluidTotalFrames / Math.max(0.001, clampedElapsed || 0.016);
+      const instFps = 1000 / Math.max(1, fluidEmaFrameMs);
+      const avgSps = fluidTotalSteps / Math.max(0.001, clampedElapsed || 0.016);
+      const score = calcFluidScore(avgSps, avgFps, fluidConfig.simResolution);
+      state.fluidScore = score;
+      state.fluidStepsPerSec = avgSps;
+      el.fluidTimer.textContent = `${Math.max(0, DURATION_SEC - clampedElapsed).toFixed(1)}s`;
+      el.fluidProgress.style.transform = `scaleX(${clampedElapsed / DURATION_SEC})`;
+      el.fluidScore.textContent = fmt(score);
+      el.fluidStepsSec.textContent = fluidEmaStepsPerSec.toFixed(1);
+      el.fluidFps.textContent = instFps.toFixed(1);
+      el.fluidMs.textContent = (stepMs > fluidEmaFrameMs ? stepMs : fluidEmaFrameMs).toFixed(1);
+      el.fluidTotalSteps.textContent = fmt(fluidTotalSteps);
+      updateSummaryUI();
+      if (elapsedRaw >= DURATION_SEC) {
+        const wasAuto = state.mode === 'auto-fluid';
+        fluidElapsedCurrent = DURATION_SEC;
+        state.mode = 'done';
+        pushHistory(wasAuto ? 'auto' : 'fluid');
+        updateSummaryUI();
+        return;
+      }
+    }
+    fluidRaf = requestAnimationFrame(fluidLoop);
+  }
+
+  function startFluidTest(isAuto) {
+    stopAll();
+    if (!fluidSolver) {
+      fluidSolver = initFluidSolver();
+      syncFluidBadges();
+    }
+    if (!fluidSolver) return;
+    scrollPanelIntoView('fluid-test');
+    fluidSolver.reset();
+    fluidStartTime = performance.now();
+    fluidLastFrameTime = fluidStartTime;
+    fluidLastReportTime = fluidStartTime;
+    fluidElapsedCurrent = 0;
+    fluidTotalSteps = 0;
+    fluidTotalFrames = 0;
+    fluidEmaFrameMs = 16.67;
+    fluidEmaStepsPerSec = 0;
+    state.mode = isAuto ? 'auto-fluid' : 'fluid';
+    updateSummaryUI();
+    fluidRaf = requestAnimationFrame(fluidLoop);
+  }
+
   function stopAll() {
     if (cpuRaf) cancelAnimationFrame(cpuRaf);
     if (gpuRaf) cancelAnimationFrame(gpuRaf);
     if (gpuTimeout) clearTimeout(gpuTimeout);
     if (imageTimerId) clearTimeout(imageTimerId);
     if (domTimerId) clearTimeout(domTimerId);
+    if (fluidRaf) cancelAnimationFrame(fluidRaf);
     cpuRaf = 0;
     gpuRaf = 0;
     gpuTimeout = 0;
     imageTimerId = 0;
     domTimerId = 0;
+    fluidRaf = 0;
   }
 
   function resetCpu() {
@@ -1785,11 +2300,32 @@
     updateSummaryUI();
   }
 
+  function resetFluid() {
+    if (state.mode === 'fluid' || state.mode === 'auto-fluid') {
+      stopAll();
+      state.mode = 'idle';
+    }
+    state.fluidScore = 0;
+    state.fluidStepsPerSec = 0;
+    fluidElapsedCurrent = 0;
+    fluidTotalSteps = 0;
+    if (fluidSolver) fluidSolver.reset();
+    el.fluidTimer.textContent = '30.0s';
+    el.fluidProgress.style.transform = 'scaleX(0)';
+    el.fluidScore.textContent = '0';
+    el.fluidStepsSec.textContent = '0.0';
+    el.fluidFps.textContent = '0.0';
+    el.fluidMs.textContent = '0.0';
+    el.fluidTotalSteps.textContent = '0';
+    updateSummaryUI();
+  }
+
   // Event bindings
   el.btnCpuStart.addEventListener('click', () => startCpuTest(false));
   el.btnGpuStart.addEventListener('click', () => startGpuTest(false));
   el.btnImageStart.addEventListener('click', () => startImageTest(false));
   el.btnDomStart.addEventListener('click', () => startDomTest(false));
+  if (el.btnFluidStart) el.btnFluidStart.addEventListener('click', () => startFluidTest(false));
   if (el.domInput) {
     el.domInput.addEventListener('change', () => setDomCount(Number(el.domInput.value)));
   }
@@ -1799,15 +2335,73 @@
     });
   }
 
+  // Fluid Simulation controls & pointer drag splats
+  if (el.btnFluidToggle && el.btnFluidOpen && el.fluidDrawerBody) {
+    el.btnFluidToggle.addEventListener('click', () => {
+      el.fluidDrawerBody.classList.add('hidden');
+      el.btnFluidOpen.classList.remove('hidden');
+    });
+    el.btnFluidOpen.addEventListener('click', () => {
+      el.fluidDrawerBody.classList.remove('hidden');
+      el.btnFluidOpen.classList.add('hidden');
+    });
+  }
+  if (el.btnFluidSplats) {
+    el.btnFluidSplats.addEventListener('click', () => {
+      if (!fluidSolver) return;
+      fluidSplatSeed += 3;
+      fluidSolver.randomSplats(6, fluidSplatSeed);
+      for (let i = 0; i < (fluidSolver.isSw ? 2 : 5); i++) fluidSolver.step(0.016, null);
+    });
+  }
+  const applyFluidCtrl = () => {
+    syncFluidBadges();
+    if (fluidSolver && state.mode !== 'fluid' && state.mode !== 'auto-fluid') fluidSolver.step(0.016, null);
+  };
+  if (el.fluidResSelect) el.fluidResSelect.addEventListener('change', () => { fluidConfig.simResolution = Number(el.fluidResSelect.value); applyFluidCtrl(); });
+  if (el.fluidDensity) el.fluidDensity.addEventListener('input', () => { fluidConfig.densityDiffusion = Number(el.fluidDensity.value); el.fluidDensityVal.textContent = fluidConfig.densityDiffusion.toFixed(1); applyFluidCtrl(); });
+  if (el.fluidVelocity) el.fluidVelocity.addEventListener('input', () => { fluidConfig.velocityDiffusion = Number(el.fluidVelocity.value); el.fluidVelocityVal.textContent = fluidConfig.velocityDiffusion.toFixed(2); applyFluidCtrl(); });
+  if (el.fluidPressure) el.fluidPressure.addEventListener('input', () => { fluidConfig.pressure = Number(el.fluidPressure.value); el.fluidPressureVal.textContent = fluidConfig.pressure.toFixed(2); applyFluidCtrl(); });
+  if (el.fluidVorticity) el.fluidVorticity.addEventListener('input', () => { fluidConfig.vorticity = Number(el.fluidVorticity.value); el.fluidVorticityVal.textContent = String(fluidConfig.vorticity); applyFluidCtrl(); });
+  if (el.fluidRadius) el.fluidRadius.addEventListener('input', () => { fluidConfig.splatRadius = Number(el.fluidRadius.value); el.fluidRadiusVal.textContent = fluidConfig.splatRadius.toFixed(2); applyFluidCtrl(); });
+  if (el.fluidShading) el.fluidShading.addEventListener('change', () => { fluidConfig.shading = el.fluidShading.checked; applyFluidCtrl(); });
+  if (el.fluidColorful) el.fluidColorful.addEventListener('change', () => { fluidConfig.colorful = el.fluidColorful.checked; applyFluidCtrl(); });
+  if (el.fluidCanvas) {
+    el.fluidCanvas.addEventListener('pointerdown', (e) => {
+      if (state.mode === 'fluid' || state.mode === 'auto-fluid' || !fluidSolver) return;
+      const r = el.fluidCanvas.getBoundingClientRect();
+      fluidPointer.active = true;
+      fluidPointer.x = (e.clientX - r.left) / Math.max(1, r.width);
+      fluidPointer.y = 1 - (e.clientY - r.top) / Math.max(1, r.height);
+      fluidPointer.colorIdx += 1;
+      fluidSolver.splat(fluidPointer.x, fluidPointer.y, 220, 260, pickFluidColor(fluidPointer.colorIdx), fluidConfig.splatRadius * 1.4);
+      fluidSolver.step(0.016, null);
+    });
+    el.fluidCanvas.addEventListener('pointermove', (e) => {
+      if (!fluidPointer.active || state.mode === 'fluid' || state.mode === 'auto-fluid' || !fluidSolver) return;
+      const r = el.fluidCanvas.getBoundingClientRect();
+      const x = (e.clientX - r.left) / Math.max(1, r.width);
+      const y = 1 - (e.clientY - r.top) / Math.max(1, r.height);
+      fluidSolver.splat(x, y, (x - fluidPointer.x) * 4200, (y - fluidPointer.y) * 4200, pickFluidColor(fluidPointer.colorIdx), fluidConfig.splatRadius * 1.25);
+      fluidPointer.x = x;
+      fluidPointer.y = y;
+      fluidSolver.step(0.016, null);
+    });
+    el.fluidCanvas.addEventListener('pointerup', () => { fluidPointer.active = false; });
+    el.fluidCanvas.addEventListener('pointerleave', () => { fluidPointer.active = false; });
+  }
+
   const handleAuto = () => {
     state.cpuScore = 0;
     state.gpuScore = 0;
     state.imageScore = 0;
     state.domScore = 0;
+    state.fluidScore = 0;
     cpuElapsedCurrent = 0;
     gpuElapsedCurrent = 0;
     imageElapsedCurrent = 0;
     domElapsedCurrent = 0;
+    fluidElapsedCurrent = 0;
     startCpuTest(true);
   };
   el.btnAuto.addEventListener('click', handleAuto);
@@ -1843,6 +2437,7 @@
     gpuElapsedCurrent = 0;
     imageElapsedCurrent = 0;
     domElapsedCurrent = 0;
+    fluidElapsedCurrent = 0;
     updateSummaryUI();
   });
 
@@ -1850,6 +2445,7 @@
   el.btnGpuReset.addEventListener('click', resetGpu);
   el.btnImageReset.addEventListener('click', resetImage);
   el.btnDomReset.addEventListener('click', resetDom);
+  if (el.btnFluidReset) el.btnFluidReset.addEventListener('click', resetFluid);
   el.btnClearHistory.addEventListener('click', () => {
     state.history = [];
     saveHistory();
@@ -1862,6 +2458,11 @@
       cpuCircles = [];
       setCircleCount(INITIAL_LOGICAL);
       drawCircles();
+    }
+    if (fluidSolver && el.fluidCanvas) {
+      const r = el.fluidCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      fluidSolver.resize(Math.max(640, r.width * dpr), Math.max(320, r.height * dpr));
     }
   });
 
@@ -1883,10 +2484,12 @@
       state.mode === 'gpu' ||
       state.mode === 'image' ||
       state.mode === 'dom' ||
+      state.mode === 'fluid' ||
       state.mode === 'auto-cpu' ||
       state.mode === 'auto-gpu' ||
       state.mode === 'auto-image' ||
-      state.mode === 'auto-dom'
+      state.mode === 'auto-dom' ||
+      state.mode === 'auto-fluid'
     );
   }
 
@@ -1986,6 +2589,8 @@
   setActiveFilterUI(IMAGE_FILTERS[4]);
   renderImagePreview('edge');
   renderDomPreview();
+  fluidSolver = initFluidSolver();
+  syncFluidBadges();
   renderHistory();
   updateSummaryUI();
   syncWakeLock();
