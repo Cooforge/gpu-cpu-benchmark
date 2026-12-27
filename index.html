@@ -20,7 +20,16 @@
       <a href="#total-section">Tổng cộng</a>
       <a href="#history-section">Lịch sử</a>
     </nav>
-    <button type="button" id="btn-auto" class="btn btn-auto">Auto</button>
+    <div class="topbar-actions">
+      <button type="button" id="btn-wake-lock" class="btn btn-awake active" aria-pressed="true" aria-label="Luôn giữ bật màn hình" title="Luôn giữ bật màn hình (không bị tắt nguồn). Nhấn để tắt.">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <span class="awake-label">Giữ sáng</span>
+      </button>
+      <button type="button" id="btn-auto" class="btn btn-auto">Auto</button>
+    </div>
   </header>
 
   <main id="top" class="container">

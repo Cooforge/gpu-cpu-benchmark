@@ -87,6 +87,40 @@ body {
   color: var(--text-strong);
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.btn-awake {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--border);
+  font-weight: 500;
+}
+
+.btn-awake:hover {
+  background: #141c2b;
+  color: var(--text);
+}
+
+.btn-awake.active {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.btn-awake.active:hover {
+  background: rgba(245, 158, 11, 0.2);
+}
+
 .container {
   max-width: 1380px;
   margin: 0 auto;
@@ -792,5 +826,13 @@ body {
 
   .btn {
     min-height: 44px;
+  }
+
+  .awake-label {
+    display: none;
+  }
+
+  .btn-awake {
+    padding: 8px 11px;
   }
 }

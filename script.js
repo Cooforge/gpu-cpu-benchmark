@@ -12,6 +12,7 @@
   const CIRCLE_COLORS = Array.from({ length: 12 }, (_, i) => `hsla(${32 + i * 14}, 82%, 58%, 0.84)`);
   const INITIAL_LOGICAL = 200;
   const HISTORY_KEY = 'gpu_cpu_benchmark_history_v1';
+  const KEEP_AWAKE_KEY = 'gpu_cpu_benchmark_keep_awake_v1';
 
   const state = {
     mode: 'idle', // 'idle' | 'cpu' | 'gpu' | 'auto-cpu' | 'auto-gpu' | 'done'
@@ -34,6 +35,7 @@
     stripStatus: document.getElementById('strip-status'),
     btnAuto: document.getElementById('btn-auto'),
     btnAutoSecondary: document.getElementById('btn-auto-secondary'),
+    btnWakeLock: document.getElementById('btn-wake-lock'),
 
     cpuCanvas: document.getElementById('cpu-canvas'),
     cpuTimer: document.getElementById('cpu-timer'),
@@ -312,6 +314,7 @@
     el.btnAuto.textContent = autoRunning ? 'Stop Auto' : 'Auto';
     el.btnAutoSecondary.textContent = autoRunning ? 'Dừng Auto' : 'Chạy Auto (120s)';
     updateLockOverlay();
+    syncWakeLock();
   }
 
   // ==================== CPU TEST (0 - 2,000 exact 1:1 circles) ====================
@@ -1076,6 +1079,113 @@
     }
   });
 
+  // ==================== SCREEN WAKE LOCK (Always keep screen on) ====================
+  let keepAwakeEnabled = true;
+  try {
+    const savedAwake = localStorage.getItem(KEEP_AWAKE_KEY);
+    if (savedAwake === '0' || savedAwake === 'false') keepAwakeEnabled = false;
+  } catch {
+    keepAwakeEnabled = true;
+  }
+  let wakeLockSentinel = null;
+  let wakeLockRequesting = false;
+  const wakeLockSupported = Boolean(navigator.wakeLock && typeof navigator.wakeLock.request === 'function');
+
+  function isAnyRunActive() {
+    return (
+      state.mode === 'cpu' ||
+      state.mode === 'gpu' ||
+      state.mode === 'auto-cpu' ||
+      state.mode === 'auto-gpu'
+    );
+  }
+
+  function updateWakeLockButton(activeState) {
+    if (!el.btnWakeLock) return;
+    const isRunning = isAnyRunActive();
+    const isOn = keepAwakeEnabled || isRunning;
+    el.btnWakeLock.classList.toggle('active', isOn);
+    el.btnWakeLock.setAttribute('aria-pressed', String(isOn));
+    if (!wakeLockSupported) {
+      el.btnWakeLock.title = 'Trình duyệt này không hỗ trợ giữ sáng màn hình tự động.';
+    } else if (isRunning && !keepAwakeEnabled) {
+      el.btnWakeLock.title = 'Tự động giữ sáng màn hình trong khi đang chạy bài kiểm tra.';
+    } else if (keepAwakeEnabled) {
+      el.btnWakeLock.title = activeState
+        ? 'Đang giữ bật màn hình (không bị tắt nguồn). Nhấn để tắt.'
+        : 'Luôn giữ bật màn hình khi sử dụng trang. Nhấn để tắt.';
+    } else {
+      el.btnWakeLock.title = 'Đã tắt giữ sáng màn hình. Nhấn để bật lại.';
+    }
+  }
+
+  async function releaseWakeLock() {
+    const current = wakeLockSentinel;
+    wakeLockSentinel = null;
+    if (current && !current.released) {
+      try {
+        await current.release();
+      } catch {
+        // Ignore already released sentinel
+      }
+    }
+  }
+
+  async function syncWakeLock() {
+    updateWakeLockButton(Boolean(wakeLockSentinel && !wakeLockSentinel.released));
+    if (!wakeLockSupported || wakeLockRequesting) return;
+    const shouldHold = document.visibilityState === 'visible' && (keepAwakeEnabled || isAnyRunActive());
+    if (!shouldHold) {
+      await releaseWakeLock();
+      updateWakeLockButton(false);
+      return;
+    }
+    if (wakeLockSentinel && !wakeLockSentinel.released) return;
+
+    wakeLockRequesting = true;
+    try {
+      const sentinel = await navigator.wakeLock.request('screen');
+      if (document.visibilityState !== 'visible' || !(keepAwakeEnabled || isAnyRunActive())) {
+        await sentinel.release().catch(() => {});
+        return;
+      }
+      wakeLockSentinel = sentinel;
+      updateWakeLockButton(true);
+      if (typeof sentinel.addEventListener === 'function') {
+        sentinel.addEventListener('release', () => {
+          if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+          updateWakeLockButton(false);
+        });
+      }
+    } catch {
+      updateWakeLockButton(false);
+    } finally {
+      wakeLockRequesting = false;
+    }
+  }
+
+  if (el.btnWakeLock) {
+    el.btnWakeLock.addEventListener('click', () => {
+      keepAwakeEnabled = !keepAwakeEnabled;
+      try {
+        localStorage.setItem(KEEP_AWAKE_KEY, keepAwakeEnabled ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      syncWakeLock();
+    });
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    syncWakeLock();
+  });
+  window.addEventListener('pointerdown', () => {
+    if (!wakeLockSentinel || wakeLockSentinel.released) syncWakeLock();
+  }, { passive: true });
+  window.addEventListener('keydown', () => {
+    if (!wakeLockSentinel || wakeLockSentinel.released) syncWakeLock();
+  }, { passive: true });
+
   // Boot preview
   resizeCpuCanvas();
   setCircleCount(INITIAL_LOGICAL);
@@ -1085,4 +1195,5 @@
   }
   renderHistory();
   updateSummaryUI();
+  syncWakeLock();
 })();
