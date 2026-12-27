@@ -1,8 +1,8 @@
 (() => {
   'use strict';
 
-  const DURATION_SEC = 60;
-  const AUTO_DURATION_SEC = DURATION_SEC * 2;
+  const DURATION_SEC = 30;
+  const AUTO_DURATION_SEC = DURATION_SEC * 4;
   const CPU_MIN = 0;
   const CPU_MAX = 2000;
   const CPU_MAX_VISUAL = 2000;
@@ -14,16 +14,36 @@
   const HISTORY_KEY = 'gpu_cpu_benchmark_history_v1';
   const KEEP_AWAKE_KEY = 'gpu_cpu_benchmark_keep_awake_v1';
 
+  const IMAGE_W = 1920;
+  const IMAGE_H = 1080;
+  const IMAGE_FILTERS = [
+    { id: 'brightness', label: 'Độ sáng', shortLabel: 'Độ sáng', kernel: 'RGB × 1.18 + 26' },
+    { id: 'color', label: 'Màu sắc', shortLabel: 'Màu sắc', kernel: 'Bão hòa × 1.45' },
+    { id: 'blur', label: 'Làm mờ', shortLabel: 'Làm mờ', kernel: '1/16 [1 2 1 / 2 4 2 / 1 2 1]' },
+    { id: 'sharpen', label: 'Tăng nét', shortLabel: 'Tăng nét', kernel: '[0 -1 0 / -1 5 -1 / 0 -1 0]' },
+    { id: 'edge', label: 'Phát hiện đường viền', shortLabel: 'Đường viền', kernel: '[-1 -1 -1 / -1 8 -1 / -1 -1 -1]' },
+  ];
+
+  const DOM_MIN = 1000;
+  const DOM_MAX = 10000;
+  const DOM_DEFAULT = 5000;
+  const DOM_PREVIEW = 1800;
+  const DOM_TASKS = ['create', 'update', 'render', 'remove'];
+
   const state = {
-    mode: 'idle', // 'idle' | 'cpu' | 'gpu' | 'auto-cpu' | 'auto-gpu' | 'done'
+    mode: 'idle', // 'idle' | 'cpu' | 'gpu' | 'image' | 'dom' | 'auto-cpu' | 'auto-gpu' | 'auto-image' | 'auto-dom' | 'done'
     cpuScore: 0,
     gpuScore: 0,
+    imageScore: 0,
+    domScore: 0,
     cpuMaxCircles: 0,
     cpuAvgCircles: 0,
     cpuOpsPerSec: 0,
     gpuAvgFps: 0,
     gpuAvgFrameTimeMs: 0,
     gpuResolution: '1920×1080',
+    imageMpPerSec: 0,
+    domElementsPerSec: 0,
     history: loadHistory(),
   };
 
@@ -31,6 +51,8 @@
   const el = {
     stripCpu: document.getElementById('strip-cpu'),
     stripGpu: document.getElementById('strip-gpu'),
+    stripImage: document.getElementById('strip-image'),
+    stripDom: document.getElementById('strip-dom'),
     stripTotal: document.getElementById('strip-total'),
     stripStatus: document.getElementById('strip-status'),
     btnAuto: document.getElementById('btn-auto'),
@@ -65,14 +87,53 @@
     btnGpuStart: document.getElementById('btn-gpu-start'),
     btnGpuReset: document.getElementById('btn-gpu-reset'),
 
+    imageCanvasOriginal: document.getElementById('image-canvas-original'),
+    imageCanvas: document.getElementById('image-canvas'),
+    imageFilterOverlay: document.getElementById('image-filter-overlay'),
+    imageFilterStrip: document.getElementById('image-filter-strip'),
+    imageKernelLabel: document.getElementById('image-kernel-label'),
+    imageStateLabel: document.getElementById('image-state-label'),
+    imageTimer: document.getElementById('image-timer'),
+    imageProgress: document.getElementById('image-progress'),
+    imageScore: document.getElementById('image-score'),
+    imageFps: document.getElementById('image-fps'),
+    imageMs: document.getElementById('image-ms'),
+    imageMp: document.getElementById('image-mp'),
+    imageStability: document.getElementById('image-stability'),
+    imageFilterTimes: document.getElementById('image-filter-times'),
+    btnImageStart: document.getElementById('btn-image-start'),
+    btnImageReset: document.getElementById('btn-image-reset'),
+
+    domInput: document.getElementById('dom-element-input'),
+    domPresets: document.getElementById('dom-presets'),
+    domTaskStrip: document.getElementById('dom-task-strip'),
+    domStateLabel: document.getElementById('dom-state-label'),
+    domGrid: document.getElementById('dom-mosaic-grid'),
+    domOverlayLabel: document.getElementById('dom-overlay-label'),
+    domTimer: document.getElementById('dom-timer'),
+    domProgress: document.getElementById('dom-progress'),
+    domScore: document.getElementById('dom-score'),
+    domEps: document.getElementById('dom-eps'),
+    domFps: document.getElementById('dom-fps'),
+    domMs: document.getElementById('dom-ms'),
+    domTaskTimes: document.getElementById('dom-task-times'),
+    btnDomStart: document.getElementById('btn-dom-start'),
+    btnDomReset: document.getElementById('btn-dom-reset'),
+
     totalScore: document.getElementById('total-score'),
     totalTier: document.getElementById('total-tier'),
     totalCpuVal: document.getElementById('total-cpu-val'),
     totalGpuVal: document.getElementById('total-gpu-val'),
+    totalImageVal: document.getElementById('total-image-val'),
+    totalDomVal: document.getElementById('total-dom-val'),
     totalCpuBar: document.getElementById('total-cpu-bar'),
     totalGpuBar: document.getElementById('total-gpu-bar'),
+    totalImageBar: document.getElementById('total-image-bar'),
+    totalDomBar: document.getElementById('total-dom-bar'),
     stepCpu: document.getElementById('step-cpu'),
     stepGpu: document.getElementById('step-gpu'),
+    stepImage: document.getElementById('step-image'),
+    stepDom: document.getElementById('step-dom'),
     stepDone: document.getElementById('step-done'),
 
     historyBody: document.getElementById('history-body'),
@@ -99,6 +160,8 @@
 
   let cpuElapsedCurrent = 0;
   let gpuElapsedCurrent = 0;
+  let imageElapsedCurrent = 0;
+  let domElapsedCurrent = 0;
   let confirmCancelActive = false;
   let stayMessageTimer = 0;
   let stayMessageActive = false;
@@ -125,34 +188,48 @@
   }
 
   function updateLockOverlay() {
-    const isLocked =
-      state.mode === 'cpu' ||
-      state.mode === 'gpu' ||
-      state.mode === 'auto-cpu' ||
-      state.mode === 'auto-gpu';
+    const isLocked = isAnyRunActive();
     setLockVisible(isLocked);
     if (!isLocked) return;
 
-    let title = '1. CPU TEST (60s)';
+    let title = '1. CPU TEST (30s)';
     let subtitle = 'Đang khóa thao tác · theo dõi bài chạy trực tiếp phía trên';
     let elapsed = cpuElapsedCurrent;
     let total = DURATION_SEC;
     let accent = '#f59e0b';
 
     if (state.mode === 'gpu') {
-      title = '2. GPU TEST (60s)';
+      title = '2. GPU TEST (30s)';
       elapsed = gpuElapsedCurrent;
       accent = '#06b6d4';
+    } else if (state.mode === 'image') {
+      title = '3. Image Processing Test (30s)';
+      elapsed = imageElapsedCurrent;
+      accent = '#a78bfa';
+    } else if (state.mode === 'dom') {
+      title = '4. DOM Rendering Test (30s)';
+      elapsed = domElapsedCurrent;
+      accent = '#fb923c';
     } else if (state.mode === 'auto-cpu') {
-      title = 'Chạy Auto (120s) — Bước 1/2: CPU TEST';
+      title = 'Chạy Auto (120s) — Bước 1/4: CPU TEST';
       elapsed = cpuElapsedCurrent;
       total = AUTO_DURATION_SEC;
       accent = '#f59e0b';
     } else if (state.mode === 'auto-gpu') {
-      title = 'Chạy Auto (120s) — Bước 2/2: GPU TEST';
+      title = 'Chạy Auto (120s) — Bước 2/4: GPU TEST';
       elapsed = DURATION_SEC + gpuElapsedCurrent;
       total = AUTO_DURATION_SEC;
       accent = '#06b6d4';
+    } else if (state.mode === 'auto-image') {
+      title = 'Chạy Auto (120s) — Bước 3/4: Image Processing Test';
+      elapsed = DURATION_SEC * 2 + imageElapsedCurrent;
+      total = AUTO_DURATION_SEC;
+      accent = '#a78bfa';
+    } else if (state.mode === 'auto-dom') {
+      title = 'Chạy Auto (120s) — Bước 4/4: DOM Rendering Test';
+      elapsed = DURATION_SEC * 3 + domElapsedCurrent;
+      total = AUTO_DURATION_SEC;
+      accent = '#fb923c';
     }
 
     const remaining = Math.max(0, total - elapsed);
@@ -170,9 +247,15 @@
     if (state.mode === 'cpu' || state.mode === 'auto-cpu') {
       el.lockMetricLeft.textContent = `Hình tròn: ${fmt(logicalCircles)} / 2,000`;
       el.lockMetricRight.textContent = `CPU Score: ${fmt(state.cpuScore)}`;
-    } else {
+    } else if (state.mode === 'gpu' || state.mode === 'auto-gpu') {
       el.lockMetricLeft.textContent = `FPS: ${el.gpuFps.textContent} · Frame Time: ${el.gpuFrameTime.textContent} ms`;
       el.lockMetricRight.textContent = `GPU Score: ${fmt(state.gpuScore)}`;
+    } else if (state.mode === 'image' || state.mode === 'auto-image') {
+      el.lockMetricLeft.textContent = `FPS: ${el.imageFps.textContent} · ${el.imageMs.textContent} ms · ${el.imageMp.textContent} MP/s · Ổn định: ${el.imageStability.textContent}`;
+      el.lockMetricRight.textContent = `Điểm: ${fmt(state.imageScore)}`;
+    } else {
+      el.lockMetricLeft.textContent = `Elements/s: ${el.domEps.textContent} · ${el.domMs.textContent} ms · FPS: ${el.domFps.textContent}`;
+      el.lockMetricRight.textContent = `Score: ${fmt(state.domScore)}`;
     }
   }
 
@@ -203,17 +286,24 @@
     }
   }
 
+  function calcTotal() {
+    return state.cpuScore + state.gpuScore + state.imageScore + state.domScore;
+  }
+
   function pushHistory(mode) {
-    const total = state.cpuScore + state.gpuScore;
+    const total = calcTotal();
     const record = {
       time: new Date().toLocaleString('vi-VN', { hour12: false }),
       mode,
       cpuScore: state.cpuScore,
       gpuScore: state.gpuScore,
+      imageScore: state.imageScore,
+      domScore: state.domScore,
       totalScore: total,
       maxCircles: state.cpuMaxCircles,
       gpuFps: state.gpuAvgFps,
-      frameTime: state.gpuAvgFrameTimeMs,
+      imageMpPerSec: state.imageMpPerSec,
+      domElementsPerSec: state.domElementsPerSec,
     };
     state.history.unshift(record);
     state.history = state.history.slice(0, 12);
@@ -223,22 +313,24 @@
 
   function renderHistory() {
     if (!state.history.length) {
-      el.historyBody.innerHTML = '<tr><td colspan="8" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>';
+      el.historyBody.innerHTML = '<tr><td colspan="9" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>';
       return;
     }
     el.historyBody.innerHTML = state.history
       .map((r) => {
-        const modeLabel = r.mode === 'auto' ? 'Auto' : r.mode === 'cpu' ? 'CPU' : 'GPU';
+        const modeMap = { auto: 'Auto (4 bài)', cpu: 'CPU', gpu: 'GPU', image: 'Image', dom: 'DOM' };
+        const modeLabel = modeMap[r.mode] || r.mode;
         return `
           <tr>
             <td>${r.time}</td>
             <td>${modeLabel}</td>
             <td class="num">${fmt(r.cpuScore)}</td>
             <td class="num">${fmt(r.gpuScore)}</td>
+            <td class="num">${fmt(r.imageScore || 0)}</td>
+            <td class="num">${fmt(r.domScore || 0)}</td>
             <td class="num"><strong>${fmt(r.totalScore)}</strong></td>
             <td class="num">${fmt(r.maxCircles)}</td>
             <td class="num">${(r.gpuFps || 0).toFixed(1)}</td>
-            <td class="num">${(r.frameTime || 0).toFixed(1)} ms</td>
           </tr>`;
       })
       .join('');
@@ -246,70 +338,94 @@
 
   function classifyTotal(total) {
     if (total <= 0) return 'Chưa có điểm — nhấn Start hoặc Auto để bắt đầu.';
-    if (total >= 14000) return 'Xuất sắc — Hiệu năng CPU và GPU Volume Shader vượt trội.';
-    if (total >= 9000) return 'Rất mạnh — Xử lý mượt mà cả tính toán và đồ họa 1080p.';
-    if (total >= 5000) return 'Khá tốt — Cân bằng tốt cho tác vụ đồ họa và tính toán.';
+    if (total >= 24000) return 'Xuất sắc — Hiệu năng CPU, đồ họa 1080p, lọc ảnh 1080p và DOM vượt trội.';
+    if (total >= 15000) return 'Rất mạnh — Xử lý mượt mà cả tính toán, đồ họa, lọc ảnh và DOM.';
+    if (total >= 8000) return 'Khá tốt — Cân bằng tốt cho tác vụ đồ họa, đa phương tiện và giao diện web.';
     return 'Cơ bản — Hoàn thành bài kiểm tra ở mức tải tự cân bằng.';
   }
 
   function updateSummaryUI() {
-    const total = state.cpuScore + state.gpuScore;
+    const total = calcTotal();
     el.stripCpu.textContent = state.cpuScore > 0 ? fmt(state.cpuScore) : '—';
     el.stripGpu.textContent = state.gpuScore > 0 ? fmt(state.gpuScore) : '—';
+    el.stripImage.textContent = state.imageScore > 0 ? fmt(state.imageScore) : '—';
+    el.stripDom.textContent = state.domScore > 0 ? fmt(state.domScore) : '—';
     el.stripTotal.textContent = total > 0 ? fmt(total) : '—';
 
     el.totalScore.textContent = fmt(total);
     el.totalTier.textContent = classifyTotal(total);
     el.totalCpuVal.textContent = fmt(state.cpuScore);
     el.totalGpuVal.textContent = fmt(state.gpuScore);
+    el.totalImageVal.textContent = fmt(state.imageScore);
+    el.totalDomVal.textContent = fmt(state.domScore);
 
-    const refMax = Math.max(total, 10000);
+    const refMax = Math.max(state.cpuScore, state.gpuScore, state.imageScore, state.domScore, 8000);
     el.totalCpuBar.style.transform = `scaleX(${clamp(state.cpuScore / refMax, 0, 1)})`;
     el.totalGpuBar.style.transform = `scaleX(${clamp(state.gpuScore / refMax, 0, 1)})`;
+    el.totalImageBar.style.transform = `scaleX(${clamp(state.imageScore / refMax, 0, 1)})`;
+    el.totalDomBar.style.transform = `scaleX(${clamp(state.domScore / refMax, 0, 1)})`;
 
     el.stepCpu.classList.toggle('active', state.mode === 'auto-cpu' || state.mode === 'cpu');
     el.stepGpu.classList.toggle('active', state.mode === 'auto-gpu' || state.mode === 'gpu');
+    el.stepImage.classList.toggle('active', state.mode === 'auto-image' || state.mode === 'image');
+    el.stepDom.classList.toggle('active', state.mode === 'auto-dom' || state.mode === 'dom');
     el.stepDone.classList.toggle('active', state.mode === 'done' && total > 0);
 
     const statusMap = {
       idle: 'Sẵn sàng',
       cpu: 'Đang chạy CPU',
       gpu: 'Đang chạy GPU',
-      'auto-cpu': 'Auto 1/2 · CPU',
-      'auto-gpu': 'Auto 2/2 · GPU',
+      image: 'Đang chạy Image',
+      dom: 'Đang chạy DOM',
+      'auto-cpu': 'Auto 1/4 · CPU',
+      'auto-gpu': 'Auto 2/4 · GPU',
+      'auto-image': 'Auto 3/4 · Image',
+      'auto-dom': 'Auto 4/4 · DOM',
       done: 'Hoàn tất',
     };
     el.stripStatus.textContent = statusMap[state.mode] || 'Sẵn sàng';
 
     const cpuRunning = state.mode === 'cpu' || state.mode === 'auto-cpu';
     const gpuRunning = state.mode === 'gpu' || state.mode === 'auto-gpu';
-    const autoRunning = state.mode === 'auto-cpu' || state.mode === 'auto-gpu';
+    const imageRunning = state.mode === 'image' || state.mode === 'auto-image';
+    const domRunning = state.mode === 'dom' || state.mode === 'auto-dom';
+    const autoRunning =
+      state.mode === 'auto-cpu' ||
+      state.mode === 'auto-gpu' ||
+      state.mode === 'auto-image' ||
+      state.mode === 'auto-dom';
 
     el.btnCpuStart.textContent = cpuRunning ? 'Stop' : 'Start';
     el.btnCpuStart.classList.toggle('btn-stop', cpuRunning);
     el.btnCpuStart.classList.toggle('btn-amber', !cpuRunning);
     el.cpuStateLabel.textContent = cpuRunning
-      ? state.mode === 'auto-cpu'
-        ? 'Auto 1/2'
-        : 'Đang chạy'
-      : cpuElapsedCurrent >= DURATION_SEC
-        ? 'Hoàn tất'
-        : cpuElapsedCurrent > 0
-          ? 'Đã hủy'
-          : 'Xem trước';
+      ? state.mode === 'auto-cpu' ? 'Auto 1/4' : 'Đang chạy'
+      : cpuElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : cpuElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
 
     el.btnGpuStart.textContent = gpuRunning ? 'Stop' : 'Start';
     el.btnGpuStart.classList.toggle('btn-stop', gpuRunning);
     el.btnGpuStart.classList.toggle('btn-cyan', !gpuRunning);
     el.gpuStateLabel.textContent = gpuRunning
-      ? state.mode === 'auto-gpu'
-        ? 'Auto 2/2'
-        : 'Đang chạy'
-      : gpuElapsedCurrent >= DURATION_SEC
-        ? 'Hoàn tất'
-        : gpuElapsedCurrent > 0
-          ? 'Đã hủy'
-          : 'Xem trước';
+      ? state.mode === 'auto-gpu' ? 'Auto 2/4' : 'Đang chạy'
+      : gpuElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : gpuElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
+
+    el.btnImageStart.textContent = imageRunning ? 'Stop' : 'Start';
+    el.btnImageStart.classList.toggle('btn-stop', imageRunning);
+    el.btnImageStart.classList.toggle('btn-violet', !imageRunning);
+    el.imageStateLabel.textContent = imageRunning
+      ? state.mode === 'auto-image' ? 'Auto 3/4' : 'Đang chạy'
+      : imageElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : imageElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
+
+    el.btnDomStart.textContent = domRunning ? 'Stop' : 'Start';
+    el.btnDomStart.classList.toggle('btn-stop', domRunning);
+    el.btnDomStart.classList.toggle('btn-orange', !domRunning);
+    el.domInput.disabled = domRunning;
+    if (el.domPresets) {
+      el.domPresets.querySelectorAll('button').forEach((b) => { b.disabled = domRunning; });
+    }
+    el.domStateLabel.textContent = domRunning
+      ? state.mode === 'auto-dom' ? 'Auto 4/4' : 'Đang chạy'
+      : domElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : domElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
 
     el.btnAuto.textContent = autoRunning ? 'Stop Auto' : 'Auto';
     el.btnAutoSecondary.textContent = autoRunning ? 'Dừng Auto' : 'Chạy Auto (120s)';
@@ -927,9 +1043,14 @@
 
     if (elapsedSec >= DURATION_SEC) {
       const wasAuto = state.mode === 'auto-gpu';
-      state.mode = 'done';
-      pushHistory(wasAuto ? 'auto' : 'gpu');
-      updateSummaryUI();
+      gpuElapsedCurrent = DURATION_SEC;
+      if (wasAuto) {
+        startImageTest(true);
+      } else {
+        state.mode = 'done';
+        pushHistory('gpu');
+        updateSummaryUI();
+      }
       return;
     }
 
@@ -963,13 +1084,613 @@
     gpuRaf = requestAnimationFrame(gpuLoop);
   }
 
+  // ==================== 3. IMAGE PROCESSING TEST (30s · 1920×1080 · 5 filters) ====================
+  const imageOrigCtx = el.imageCanvasOriginal.getContext('2d', { willReadFrequently: true });
+  const imageCtx = el.imageCanvas.getContext('2d');
+  const PREVIEW_W = 480;
+  const PREVIEW_H = 270;
+  let imagePreviewSrc = null;
+  let imagePreviewDst = null;
+  let imagePreviewData = null;
+  let imageSrc1080 = null;
+  let imageDst1080 = null;
+  let imageTimerId = 0;
+  let imageStartTime = 0;
+  let imagePasses = 0;
+  let imageTotalMp = 0;
+  let imageTotalMs = 0;
+  let imageRecentMs = [];
+  let imageFilterTimes = { brightness: 0, color: 0, blur: 0, sharpen: 0, edge: 0 };
+
+  function drawScenicReference(ctx, width, height) {
+    const s = (v) => v * (width / 1920);
+    const sy = (v) => v * (height / 1080);
+    const horizonY = sy(610);
+
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, '#0b1d4a');
+    sky.addColorStop(0.38, '#234a8a');
+    sky.addColorStop(0.68, '#b85c52');
+    sky.addColorStop(0.88, '#eb9246');
+    sky.addColorStop(1, '#ffd98a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, horizonY);
+
+    const sunX = s(1210);
+    const sunY = sy(430);
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, s(20), sunX, sunY, s(320));
+    sunGlow.addColorStop(0, 'rgba(255, 250, 220, 1)');
+    sunGlow.addColorStop(0.2, 'rgba(255, 210, 118, 0.85)');
+    sunGlow.addColorStop(0.55, 'rgba(255, 130, 62, 0.25)');
+    sunGlow.addColorStop(1, 'rgba(255, 110, 40, 0)');
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, s(320), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 232, 198, 0.35)';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.ellipse(s(180 + i * 310), sy(150 + (i % 3) * 78), s(190 - (i % 2) * 35), sy(18), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const drawRidge = (pts, fill, stroke) => {
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      for (const [px, py] of pts) ctx.lineTo(s(px), sy(py));
+      ctx.lineTo(width, horizonY);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = Math.max(1, s(2));
+        ctx.stroke();
+      }
+    };
+    drawRidge([[0, 470], [210, 320], [430, 420], [670, 290], [890, 430], [1110, 355], [1370, 460], [1630, 295], [1810, 390], [1920, 350]], '#273b66', 'rgba(255, 200, 145, 0.45)');
+    drawRidge([[0, 520], [160, 445], [380, 505], [590, 415], [820, 515], [1030, 470], [1290, 530], [1510, 425], [1750, 510], [1920, 465]], '#162540', 'rgba(255, 168, 102, 0.25)');
+
+    const lake = ctx.createLinearGradient(0, horizonY, 0, height);
+    lake.addColorStop(0, '#404868');
+    lake.addColorStop(0.28, '#26395c');
+    lake.addColorStop(0.65, '#12213b');
+    lake.addColorStop(1, '#081020');
+    ctx.fillStyle = lake;
+    ctx.fillRect(0, horizonY, width, height - horizonY);
+
+    for (let i = 0; i < 42; i++) {
+      const t = i / 41;
+      const ry = horizonY + t * (height - horizonY);
+      const rw = s(70 + t * 340 + Math.sin(i * 2.1) * 45);
+      const rx = sunX - rw / 2 + Math.sin(i * 3.7) * s(18);
+      ctx.fillStyle = `rgba(255, ${Math.round(215 - t * 90)}, ${Math.round(130 - t * 60)}, ${0.55 - t * 0.35})`;
+      ctx.fillRect(rx, ry, rw, Math.max(1.5, sy(3 + t * 5)));
+    }
+
+    ctx.strokeStyle = 'rgba(180, 210, 255, 0.16)';
+    ctx.lineWidth = Math.max(1, s(1.5));
+    for (let y = horizonY + sy(16); y < height; y += sy(22)) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+
+    const drawSailboat = (bx, by, scale, palette) => {
+      const px = s(bx);
+      const py = sy(by);
+      const sc = scale * (width / 1920);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = Math.max(1, 2 * sc);
+      ctx.beginPath();
+      ctx.moveTo(px - 105 * sc, py);
+      ctx.lineTo(px + 108 * sc, py);
+      ctx.lineTo(px + 78 * sc, py + 32 * sc);
+      ctx.lineTo(px - 80 * sc, py + 32 * sc);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      const stripes = palette.length;
+      for (let i = 0; i < stripes; i++) {
+        const t0 = i / stripes;
+        const t1 = (i + 1) / stripes;
+        ctx.fillStyle = palette[i];
+        ctx.beginPath();
+        ctx.moveTo(px - 8 * sc, py - 245 * sc + t0 * 235 * sc);
+        ctx.lineTo(px + t0 * 102 * sc, py - 245 * sc + t0 * 235 * sc);
+        ctx.lineTo(px + t1 * 102 * sc, py - 245 * sc + t1 * 235 * sc);
+        ctx.lineTo(px - 8 * sc, py - 245 * sc + t1 * 235 * sc);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = Math.max(1, 1.5 * sc);
+      ctx.beginPath();
+      ctx.moveTo(px - 8 * sc, py - 245 * sc);
+      ctx.lineTo(px + 94 * sc, py - 10 * sc);
+      ctx.lineTo(px - 8 * sc, py - 10 * sc);
+      ctx.closePath(); ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(px - 14 * sc, py - 205 * sc);
+      ctx.lineTo(px - 96 * sc, py - 14 * sc);
+      ctx.lineTo(px - 14 * sc, py - 14 * sc);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      ctx.globalAlpha = 0.28;
+      for (let i = 0; i < stripes; i++) {
+        const t0 = i / stripes;
+        ctx.fillStyle = palette[i];
+        ctx.fillRect(px - 6 * sc, py + 38 * sc + t0 * 120 * sc, (88 - t0 * 48) * sc, (120 / stripes) * sc);
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    drawSailboat(640, 685, 0.92, ['#2563eb', '#06b6d4', '#10b981', '#facc15', '#f97316', '#ef4444']);
+    drawSailboat(960, 725, 1.15, ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6']);
+    drawSailboat(1410, 665, 0.78, ['#a855f7', '#ec4899', '#f59e0b', '#fef08a']);
+
+    ctx.fillStyle = '#0c131d';
+    ctx.beginPath();
+    ctx.moveTo(0, height); ctx.lineTo(0, sy(780)); ctx.lineTo(s(360), sy(720)); ctx.lineTo(s(500), height);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = Math.max(1, s(3)); ctx.stroke();
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = Math.max(1, s(2));
+    for (let i = 1; i <= 7; i++) {
+      const t = i / 8;
+      const py = sy(740) + t * sy(340);
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(s(340 + t * 145), py); ctx.stroke();
+    }
+
+    const drawPine = (tx, baseY, h, w) => {
+      const x = s(tx), by = sy(baseY), hh = sy(h), ww = s(w);
+      ctx.fillStyle = '#07120e';
+      ctx.strokeStyle = '#1e3a2f';
+      ctx.lineWidth = Math.max(1, s(1.8));
+      for (let layer = 0; layer < 4; layer++) {
+        const ly = by - hh * (0.18 + layer * 0.21);
+        const lw = ww * (1 - layer * 0.19);
+        const lh = hh * 0.36;
+        ctx.beginPath();
+        ctx.moveTo(x, ly - lh); ctx.lineTo(x + lw, ly); ctx.lineTo(x - lw, ly);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    };
+    drawPine(95, 795, 420, 82); drawPine(195, 770, 320, 62); drawPine(285, 745, 225, 44);
+    drawPine(1835, 785, 430, 85); drawPine(1730, 745, 315, 62); drawPine(1640, 715, 220, 42);
+  }
+
+  function applyFilterPass(src, dst, width, height, filterId) {
+    const len = width * height * 4;
+    if (filterId === 'brightness') {
+      for (let i = 0; i < len; i += 4) {
+        const r = src[i] * 1.18 + 26;
+        const g = src[i + 1] * 1.18 + 26;
+        const b = src[i + 2] * 1.18 + 26;
+        dst[i] = r > 255 ? 255 : r;
+        dst[i + 1] = g > 255 ? 255 : g;
+        dst[i + 2] = b > 255 ? 255 : b;
+        dst[i + 3] = 255;
+      }
+    } else if (filterId === 'color') {
+      for (let i = 0; i < len; i += 4) {
+        const r0 = src[i], g0 = src[i + 1], b0 = src[i + 2];
+        const luma = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+        const r = luma + (r0 - luma) * 1.55 + 10;
+        const g = luma + (g0 - luma) * 1.45;
+        const b = luma + (b0 - luma) * 1.62 + 8;
+        dst[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+        dst[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+        dst[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+        dst[i + 3] = 255;
+      }
+    } else if (filterId === 'blur') {
+      const stride = width * 4;
+      for (let y = 1; y < height - 1; y++) {
+        const row = y * stride, up = row - stride, dn = row + stride;
+        dst[row] = src[row]; dst[row + 1] = src[row + 1]; dst[row + 2] = src[row + 2]; dst[row + 3] = 255;
+        for (let x = 1; x < width - 1; x++) {
+          const i = row + x * 4, u = up + x * 4, d = dn + x * 4;
+          dst[i] = (src[u - 4] + 2 * src[u] + src[u + 4] + 2 * src[i - 4] + 4 * src[i] + 2 * src[i + 4] + src[d - 4] + 2 * src[d] + src[d + 4]) >> 4;
+          dst[i + 1] = (src[u - 3] + 2 * src[u + 1] + src[u + 5] + 2 * src[i - 3] + 4 * src[i + 1] + 2 * src[i + 5] + src[d - 3] + 2 * src[d + 1] + src[d + 5]) >> 4;
+          dst[i + 2] = (src[u - 2] + 2 * src[u + 2] + src[u + 6] + 2 * src[i - 2] + 4 * src[i + 2] + 2 * src[i + 6] + src[d - 2] + 2 * src[d + 2] + src[d + 6]) >> 4;
+          dst[i + 3] = 255;
+        }
+        const last = row + (width - 1) * 4;
+        dst[last] = src[last]; dst[last + 1] = src[last + 1]; dst[last + 2] = src[last + 2]; dst[last + 3] = 255;
+      }
+    } else if (filterId === 'sharpen') {
+      const stride = width * 4;
+      for (let y = 1; y < height - 1; y++) {
+        const row = y * stride;
+        for (let x = 1; x < width - 1; x++) {
+          const i = row + x * 4;
+          const r = src[i] * 5 - src[i - 4] - src[i + 4] - src[i - stride] - src[i + stride];
+          const g = src[i + 1] * 5 - src[i - 3] - src[i + 5] - src[i - stride + 1] - src[i + stride + 1];
+          const b = src[i + 2] * 5 - src[i - 2] - src[i + 6] - src[i - stride + 2] - src[i + stride + 2];
+          dst[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+          dst[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+          dst[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+          dst[i + 3] = 255;
+        }
+      }
+    } else {
+      const stride = width * 4;
+      for (let y = 1; y < height - 1; y++) {
+        const row = y * stride, up = row - stride, dn = row + stride;
+        for (let x = 1; x < width - 1; x++) {
+          const i = row + x * 4, u = up + x * 4, d = dn + x * 4;
+          const c = src[i] + src[i + 1] + src[i + 2];
+          const neighbors =
+            src[u - 4] + src[u - 3] + src[u - 2] + src[u] + src[u + 1] + src[u + 2] + src[u + 4] + src[u + 5] + src[u + 6] +
+            src[i - 4] + src[i - 3] + src[i - 2] + src[i + 4] + src[i + 5] + src[i + 6] +
+            src[d - 4] + src[d - 3] + src[d - 2] + src[d] + src[d + 1] + src[d + 2] + src[d + 4] + src[d + 5] + src[d + 6];
+          let edge = (c * 8 - neighbors) * 0.65;
+          if (edge < 0) edge = -edge;
+          edge = edge < 18 ? 0 : edge > 255 ? 255 : edge;
+          dst[i] = edge; dst[i + 1] = edge; dst[i + 2] = edge; dst[i + 3] = 255;
+        }
+      }
+    }
+    return (width * height) / 1e6;
+  }
+
+  function calcStabilityPercent(samples) {
+    if (!samples.length) return 0;
+    if (samples.length === 1) return 100;
+    const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+    const variance = samples.reduce((a, b) => a + (b - mean) * (b - mean), 0) / samples.length;
+    const cv = Math.sqrt(variance) / Math.max(0.01, mean);
+    return Math.max(0, Math.min(100, Number(((1 - Math.min(1, cv * 0.85)) * 100).toFixed(1))));
+  }
+
+  function calcImageScore(mpPerSec, avgPassMs, stabilityPct) {
+    const safeMp = Math.max(0, Number.isFinite(mpPerSec) ? mpPerSec : 0);
+    const safeMs = avgPassMs > 0 && Number.isFinite(avgPassMs) ? avgPassMs : 0;
+    const safeStab = Math.max(0, Math.min(100, Number.isFinite(stabilityPct) ? stabilityPct : 0));
+    const mult = 0.88 + (safeStab / 100) * 0.12;
+    return Math.max(0, Math.round((safeMp * 22 + (safeMs > 0 ? Math.min(2000, 14000 / Math.max(2, safeMs)) : 0)) * mult));
+  }
+
+  function setActiveFilterUI(filter) {
+    el.imageFilterOverlay.textContent = filter.shortLabel;
+    el.imageKernelLabel.textContent = filter.kernel;
+    if (el.imageFilterStrip) {
+      el.imageFilterStrip.querySelectorAll('span').forEach((sp) => {
+        sp.classList.toggle('active', sp.dataset.filter === filter.id);
+      });
+    }
+  }
+
+  function ensureImagePreview() {
+    if (!imagePreviewSrc) {
+      el.imageCanvasOriginal.width = PREVIEW_W;
+      el.imageCanvasOriginal.height = PREVIEW_H;
+      el.imageCanvas.width = PREVIEW_W;
+      el.imageCanvas.height = PREVIEW_H;
+      drawScenicReference(imageOrigCtx, PREVIEW_W, PREVIEW_H);
+      imagePreviewSrc = new Uint8ClampedArray(imageOrigCtx.getImageData(0, 0, PREVIEW_W, PREVIEW_H).data);
+      imagePreviewDst = new Uint8ClampedArray(PREVIEW_W * PREVIEW_H * 4);
+      imagePreviewData = imageCtx.createImageData(PREVIEW_W, PREVIEW_H);
+    }
+  }
+
+  function renderImagePreview(filterId) {
+    ensureImagePreview();
+    applyFilterPass(imagePreviewSrc, imagePreviewDst, PREVIEW_W, PREVIEW_H, filterId);
+    imagePreviewData.data.set(imagePreviewDst);
+    imageCtx.putImageData(imagePreviewData, 0, 0);
+  }
+
+  function ensureImage1080Buffers() {
+    if (imageSrc1080 && imageDst1080) return;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = IMAGE_W;
+    offscreen.height = IMAGE_H;
+    const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+    drawScenicReference(offCtx, IMAGE_W, IMAGE_H);
+    imageSrc1080 = new Uint8ClampedArray(offCtx.getImageData(0, 0, IMAGE_W, IMAGE_H).data);
+    imageDst1080 = new Uint8ClampedArray(IMAGE_W * IMAGE_H * 4);
+  }
+
+  function updateImageFilterTimesUI() {
+    const f = (v) => (v > 0 ? `${v.toFixed(1)}ms` : '—');
+    el.imageFilterTimes.textContent = `Sáng: ${f(imageFilterTimes.brightness)} · Màu: ${f(imageFilterTimes.color)} · Mờ: ${f(imageFilterTimes.blur)} · Nét: ${f(imageFilterTimes.sharpen)} · Viền: ${f(imageFilterTimes.edge)}`;
+  }
+
+  const IMAGE_FILTER_PHASE_SEC = 3;
+  let imageFilterSamples = { brightness: [], color: [], blur: [], sharpen: [], edge: [] };
+  let imageLastRenderedFilter = null;
+
+  function calcCompositeStability(buckets) {
+    let sum = 0;
+    let count = 0;
+    let singleSum = 0;
+    let singleCount = 0;
+    for (let i = 0; i < IMAGE_FILTERS.length; i++) {
+      const arr = buckets[IMAGE_FILTERS[i].id];
+      if (!arr || !arr.length) continue;
+      const pct = calcStabilityPercent(arr);
+      if (arr.length >= 2) {
+        sum += pct;
+        count += 1;
+      } else {
+        singleSum += pct;
+        singleCount += 1;
+      }
+    }
+    if (count > 0) return Number((sum / count).toFixed(1));
+    if (singleCount > 0) return Number((singleSum / singleCount).toFixed(1));
+    return 0;
+  }
+
+  function imageTick() {
+    if (state.mode !== 'image' && state.mode !== 'auto-image') return;
+    ensureImage1080Buffers();
+
+    const preElapsedSec = Math.max(0, (performance.now() - imageStartTime) / 1000);
+    const filterIdx = Math.floor(preElapsedSec / IMAGE_FILTER_PHASE_SEC) % IMAGE_FILTERS.length;
+    const filter = IMAGE_FILTERS[filterIdx];
+
+    const t0 = performance.now();
+    const mp = applyFilterPass(imageSrc1080, imageDst1080, IMAGE_W, IMAGE_H, filter.id);
+    const passMs = Math.max(0.1, performance.now() - t0);
+
+    if (imageLastRenderedFilter !== filter.id) {
+      renderImagePreview(filter.id);
+      setActiveFilterUI(filter);
+      imageLastRenderedFilter = filter.id;
+    }
+
+    imagePasses += 1;
+    imageTotalMp += mp;
+    imageTotalMs += passMs;
+    imageFilterTimes[filter.id] = imageFilterTimes[filter.id] > 0
+      ? imageFilterTimes[filter.id] * 0.72 + passMs * 0.28
+      : passMs;
+    const bucket = imageFilterSamples[filter.id];
+    bucket.push(passMs);
+    if (bucket.length > 20) bucket.shift();
+
+    const elapsedSec = (performance.now() - imageStartTime) / 1000;
+    const clampedElapsed = Math.min(DURATION_SEC, elapsedSec);
+    imageElapsedCurrent = clampedElapsed;
+    const remaining = Math.max(0, DURATION_SEC - clampedElapsed);
+    const avgMs = imageTotalMs / Math.max(1, imagePasses);
+    const fps = 1000 / Math.max(0.1, avgMs);
+    const mpPerSec = imageTotalMp / Math.max(0.001, imageTotalMs / 1000);
+    const stability = calcCompositeStability(imageFilterSamples);
+    const score = calcImageScore(mpPerSec, avgMs, stability);
+
+    state.imageScore = score;
+    state.imageMpPerSec = mpPerSec;
+
+    el.imageTimer.textContent = `${remaining.toFixed(1)}s`;
+    el.imageProgress.style.transform = `scaleX(${clampedElapsed / DURATION_SEC})`;
+    el.imageScore.textContent = fmt(score);
+    el.imageFps.textContent = fps.toFixed(1);
+    el.imageMs.textContent = avgMs.toFixed(1);
+    el.imageMp.textContent = mpPerSec.toFixed(1);
+    el.imageStability.textContent = `${stability.toFixed(0)}%`;
+    updateImageFilterTimesUI();
+    updateSummaryUI();
+
+    if (elapsedSec >= DURATION_SEC) {
+      const wasAuto = state.mode === 'auto-image';
+      imageElapsedCurrent = DURATION_SEC;
+      if (wasAuto) {
+        startDomTest(true);
+        return;
+      }
+      state.mode = 'done';
+      pushHistory('image');
+      updateSummaryUI();
+      return;
+    }
+
+    imageTimerId = window.setTimeout(imageTick, 16);
+  }
+
+  function startImageTest(isAuto) {
+    stopAll();
+    scrollPanelIntoView('image-test');
+    ensureImagePreview();
+    ensureImage1080Buffers();
+    imageStartTime = performance.now();
+    imageElapsedCurrent = 0;
+    imagePasses = 0;
+    imageTotalMp = 0;
+    imageTotalMs = 0;
+    imageRecentMs = [];
+    imageFilterSamples = { brightness: [], color: [], blur: [], sharpen: [], edge: [] };
+    imageLastRenderedFilter = null;
+    imageFilterTimes = { brightness: 0, color: 0, blur: 0, sharpen: 0, edge: 0 };
+    state.mode = isAuto ? 'auto-image' : 'image';
+    updateSummaryUI();
+    imageTimerId = window.setTimeout(imageTick, 16);
+  }
+
+  // ==================== 4. DOM RENDERING TEST (1,000 - 10,000 HTML divs) ====================
+  let domElementCount = DOM_DEFAULT;
+  let domTimerId = 0;
+  let domStartTime = 0;
+  let domCycles = 0;
+  let domTotalElements = 0;
+  let domTotalMs = 0;
+  let domEmaCreate = 0;
+  let domEmaUpdate = 0;
+  let domEmaRender = 0;
+  let domEmaRemove = 0;
+
+  function clampDomCount(val) {
+    if (!Number.isFinite(val)) return DOM_DEFAULT;
+    return Math.max(DOM_MIN, Math.min(DOM_MAX, Math.round(val)));
+  }
+
+  function domTileColor(index, seed) {
+    let x = (Math.imul(index + 1, 374761393) + Math.imul(seed + 1, 668265263)) | 0;
+    x = Math.imul(x ^ (x >>> 13), 1274126177);
+    x = x ^ (x >>> 16);
+    const norm = ((x >>> 0) % 1000) / 1000;
+    const alpha = 0.08 + norm * 0.92;
+    const band = (index + seed) % 3;
+    if (band === 0) return `rgba(251, 146, 60, ${alpha.toFixed(2)})`;
+    if (band === 1) return `rgba(245, 158, 11, ${(alpha * 0.95).toFixed(2)})`;
+    return `rgba(249, 115, 22, ${alpha.toFixed(2)})`;
+  }
+
+  function appendMosaicDivs(count, seed) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'dom-tile';
+      cell.style.backgroundColor = domTileColor(i, seed);
+      frag.appendChild(cell);
+    }
+    el.domGrid.appendChild(frag);
+  }
+
+  function updateMosaicDivs(seed) {
+    const children = el.domGrid.children;
+    for (let i = 0; i < children.length; i++) {
+      children[i].style.backgroundColor = domTileColor(i, seed);
+    }
+  }
+
+  function setActiveDomTaskUI(taskId) {
+    if (!el.domTaskStrip) return;
+    el.domTaskStrip.querySelectorAll('span').forEach((s) => {
+      s.classList.toggle('active', s.getAttribute('data-task') === taskId);
+    });
+  }
+
+  function calcDomScore(eps, fps, avgMs, count) {
+    if (eps <= 0 && fps <= 0) return 0;
+    const throughput = eps / 42;
+    const fpsPart = fps * 28;
+    const latency = avgMs > 0 ? Math.min(1800, 18000 / Math.max(4, avgMs)) : 0;
+    const scale = 0.85 + (clampDomCount(count) / DOM_MAX) * 0.3;
+    return Math.max(0, Math.round((throughput + fpsPart + latency) * scale));
+  }
+
+  function renderDomPreview() {
+    const previewCount = Math.min(domElementCount, DOM_PREVIEW);
+    el.domGrid.replaceChildren();
+    appendMosaicDivs(previewCount, 7);
+    el.domOverlayLabel.textContent = `Hiển thị mẫu ${fmt(previewCount)} / ${fmt(domElementCount)} divs`;
+    setActiveDomTaskUI('');
+  }
+
+  function setDomCount(nextCount) {
+    domElementCount = clampDomCount(nextCount);
+    if (el.domInput) el.domInput.value = String(domElementCount);
+    if (el.domPresets) {
+      el.domPresets.querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('active', Number(b.getAttribute('data-count')) === domElementCount);
+      });
+    }
+    if (state.mode !== 'dom' && state.mode !== 'auto-dom') {
+      renderDomPreview();
+    }
+  }
+
+  function domTick() {
+    if (state.mode !== 'dom' && state.mode !== 'auto-dom') return;
+    const seed = domCycles * 13 + 3;
+    const activeTask = DOM_TASKS[domCycles % DOM_TASKS.length];
+
+    const tRem0 = performance.now();
+    el.domGrid.replaceChildren();
+    const removeMs = Math.max(0.05, performance.now() - tRem0);
+
+    const tCre0 = performance.now();
+    appendMosaicDivs(domElementCount, seed);
+    const createMs = Math.max(0.05, performance.now() - tCre0);
+
+    const tUpd0 = performance.now();
+    updateMosaicDivs(seed + 5);
+    const updateMs = Math.max(0.05, performance.now() - tUpd0);
+
+    const tRen0 = performance.now();
+    void el.domGrid.offsetHeight;
+    const last = el.domGrid.lastElementChild;
+    if (last) void last.getBoundingClientRect().bottom;
+    const renderMs = Math.max(0.05, performance.now() - tRen0);
+
+    const cycleMs = createMs + updateMs + renderMs + removeMs;
+    domCycles += 1;
+    domTotalElements += domElementCount * 3;
+    domTotalMs += cycleMs;
+
+    const smooth = (prev, next) => (prev > 0 ? prev * 0.72 + next * 0.28 : next);
+    domEmaCreate = smooth(domEmaCreate, createMs);
+    domEmaUpdate = smooth(domEmaUpdate, updateMs);
+    domEmaRender = smooth(domEmaRender, renderMs);
+    domEmaRemove = smooth(domEmaRemove, removeMs);
+
+    const elapsedSec = (performance.now() - domStartTime) / 1000;
+    const clampedElapsed = Math.min(DURATION_SEC, elapsedSec);
+    domElapsedCurrent = clampedElapsed;
+    const remaining = Math.max(0, DURATION_SEC - clampedElapsed);
+    const avgMs = domTotalMs / Math.max(1, domCycles);
+    const eps = domTotalElements / Math.max(0.001, domTotalMs / 1000);
+    const fps = 1000 / Math.max(0.1, avgMs);
+    const score = calcDomScore(eps, fps, avgMs, domElementCount);
+
+    state.domScore = score;
+    state.domElementsPerSec = eps;
+
+    const taskLabel = activeTask.charAt(0).toUpperCase() + activeTask.slice(1);
+    setActiveDomTaskUI(activeTask);
+    el.domOverlayLabel.textContent = `${fmt(domElementCount)} divs · ${taskLabel}`;
+    el.domTimer.textContent = `${remaining.toFixed(1)}s`;
+    el.domProgress.style.transform = `scaleX(${clampedElapsed / DURATION_SEC})`;
+    el.domScore.textContent = fmt(score);
+    el.domEps.textContent = fmt(eps);
+    el.domFps.textContent = fps.toFixed(1);
+    el.domMs.textContent = avgMs.toFixed(1);
+    el.domTaskTimes.textContent = `Create: ${domEmaCreate.toFixed(1)} ms · Update: ${domEmaUpdate.toFixed(1)} ms · Render: ${domEmaRender.toFixed(1)} ms · Remove: ${domEmaRemove.toFixed(1)} ms · Vòng hoàn tất: ${fmt(domCycles)}`;
+    updateSummaryUI();
+
+    if (elapsedSec >= DURATION_SEC) {
+      const wasAuto = state.mode === 'auto-dom';
+      domElapsedCurrent = DURATION_SEC;
+      state.mode = 'done';
+      pushHistory(wasAuto ? 'auto' : 'dom');
+      updateSummaryUI();
+      return;
+    }
+
+    domTimerId = window.setTimeout(domTick, 16);
+  }
+
+  function startDomTest(isAuto) {
+    stopAll();
+    scrollPanelIntoView('dom-test');
+    domStartTime = performance.now();
+    domElapsedCurrent = 0;
+    domCycles = 0;
+    domTotalElements = 0;
+    domTotalMs = 0;
+    domEmaCreate = 0;
+    domEmaUpdate = 0;
+    domEmaRender = 0;
+    domEmaRemove = 0;
+    state.mode = isAuto ? 'auto-dom' : 'dom';
+    updateSummaryUI();
+    domTimerId = window.setTimeout(domTick, 16);
+  }
+
   function stopAll() {
     if (cpuRaf) cancelAnimationFrame(cpuRaf);
     if (gpuRaf) cancelAnimationFrame(gpuRaf);
     if (gpuTimeout) clearTimeout(gpuTimeout);
+    if (imageTimerId) clearTimeout(imageTimerId);
+    if (domTimerId) clearTimeout(domTimerId);
     cpuRaf = 0;
     gpuRaf = 0;
     gpuTimeout = 0;
+    imageTimerId = 0;
+    domTimerId = 0;
   }
 
   function resetCpu() {
@@ -986,7 +1707,7 @@
     cpuCircles = [];
     setCircleCount(INITIAL_LOGICAL);
     drawCircles();
-    el.cpuTimer.textContent = '60.0s';
+    el.cpuTimer.textContent = '30.0s';
     el.cpuProgress.style.transform = 'scaleX(0)';
     el.cpuScore.textContent = '0';
     el.cpuOps.textContent = '0';
@@ -1006,7 +1727,7 @@
     state.gpuAvgFps = 0;
     state.gpuAvgFrameTimeMs = 0;
     gpuElapsedCurrent = 0;
-    el.gpuTimer.textContent = '60.0s';
+    el.gpuTimer.textContent = '30.0s';
     el.gpuProgress.style.transform = 'scaleX(0)';
     el.gpuScore.textContent = '0';
     el.gpuFps.textContent = '0.0';
@@ -1017,15 +1738,76 @@
     updateSummaryUI();
   }
 
+  function resetImage() {
+    if (state.mode === 'image' || state.mode === 'auto-image') {
+      stopAll();
+      state.mode = 'idle';
+    }
+    state.imageScore = 0;
+    state.imageMpPerSec = 0;
+    imageElapsedCurrent = 0;
+    imageRecentMs = [];
+    imageFilterTimes = { brightness: 0, color: 0, blur: 0, sharpen: 0, edge: 0 };
+    el.imageTimer.textContent = '30.0s';
+    el.imageProgress.style.transform = 'scaleX(0)';
+    el.imageScore.textContent = '0';
+    el.imageFps.textContent = '0.0';
+    el.imageMs.textContent = '0.0';
+    el.imageMp.textContent = '0.0';
+    el.imageStability.textContent = '—';
+    updateImageFilterTimesUI();
+    setActiveFilterUI(IMAGE_FILTERS[4]);
+    renderImagePreview('edge');
+    updateSummaryUI();
+  }
+
+  function resetDom() {
+    if (state.mode === 'dom' || state.mode === 'auto-dom') {
+      stopAll();
+      state.mode = 'idle';
+    }
+    state.domScore = 0;
+    state.domElementsPerSec = 0;
+    domElapsedCurrent = 0;
+    domCycles = 0;
+    domEmaCreate = 0;
+    domEmaUpdate = 0;
+    domEmaRender = 0;
+    domEmaRemove = 0;
+    el.domTimer.textContent = '30.0s';
+    el.domProgress.style.transform = 'scaleX(0)';
+    el.domScore.textContent = '0';
+    el.domEps.textContent = '0';
+    el.domFps.textContent = '0.0';
+    el.domMs.textContent = '0.0';
+    el.domTaskTimes.textContent = 'Create: 0.0 ms · Update: 0.0 ms · Render: 0.0 ms · Remove: 0.0 ms · Vòng hoàn tất: 0';
+    renderDomPreview();
+    updateSummaryUI();
+  }
+
   // Event bindings
   el.btnCpuStart.addEventListener('click', () => startCpuTest(false));
   el.btnGpuStart.addEventListener('click', () => startGpuTest(false));
+  el.btnImageStart.addEventListener('click', () => startImageTest(false));
+  el.btnDomStart.addEventListener('click', () => startDomTest(false));
+  if (el.domInput) {
+    el.domInput.addEventListener('change', () => setDomCount(Number(el.domInput.value)));
+  }
+  if (el.domPresets) {
+    el.domPresets.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => setDomCount(Number(btn.getAttribute('data-count'))));
+    });
+  }
 
   const handleAuto = () => {
     state.cpuScore = 0;
     state.gpuScore = 0;
+    state.imageScore = 0;
+    state.domScore = 0;
     cpuElapsedCurrent = 0;
     gpuElapsedCurrent = 0;
+    imageElapsedCurrent = 0;
+    domElapsedCurrent = 0;
     startCpuTest(true);
   };
   el.btnAuto.addEventListener('click', handleAuto);
@@ -1059,11 +1841,15 @@
     state.mode = 'idle';
     cpuElapsedCurrent = 0;
     gpuElapsedCurrent = 0;
+    imageElapsedCurrent = 0;
+    domElapsedCurrent = 0;
     updateSummaryUI();
   });
 
   el.btnCpuReset.addEventListener('click', resetCpu);
   el.btnGpuReset.addEventListener('click', resetGpu);
+  el.btnImageReset.addEventListener('click', resetImage);
+  el.btnDomReset.addEventListener('click', resetDom);
   el.btnClearHistory.addEventListener('click', () => {
     state.history = [];
     saveHistory();
@@ -1095,8 +1881,12 @@
     return (
       state.mode === 'cpu' ||
       state.mode === 'gpu' ||
+      state.mode === 'image' ||
+      state.mode === 'dom' ||
       state.mode === 'auto-cpu' ||
-      state.mode === 'auto-gpu'
+      state.mode === 'auto-gpu' ||
+      state.mode === 'auto-image' ||
+      state.mode === 'auto-dom'
     );
   }
 
@@ -1193,6 +1983,9 @@
   if (initWebGL()) {
     renderGpuFrame(0.6);
   }
+  setActiveFilterUI(IMAGE_FILTERS[4]);
+  renderImagePreview('edge');
+  renderDomPreview();
   renderHistory();
   updateSummaryUI();
   syncWakeLock();

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1280" />
   <title>GPU &amp; CPU Benchmark</title>
-  <meta name="description" content="Công cụ đo hiệu năng CPU (0–2,000 hình tròn tự động cân bằng trên thiết bị, 60s) và GPU Volume Shader 1080p Mandelbulb (60s), kèm chế độ Auto (120s) và Tổng cộng." />
+  <meta name="description" content="Công cụ đo hiệu năng CPU (0–2,000 hình tròn, 30s), GPU Volume Shader 1080p (30s), Image Processing Test 1920×1080 (30s) và DOM Rendering Test 1,000–10,000 phần tử (30s), kèm chế độ Auto (120s) và Tổng cộng." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -15,8 +15,10 @@
   <header class="topbar">
     <a class="brand" href="#top">GPU &amp; CPU Benchmark</a>
     <nav class="nav" aria-label="Điều hướng chính">
-      <a href="#cpu-test">CPU Test</a>
-      <a href="#gpu-test">GPU Test</a>
+      <a href="#cpu-test">CPU</a>
+      <a href="#gpu-test">GPU</a>
+      <a href="#image-test">Image</a>
+      <a href="#dom-test">DOM</a>
       <a href="#total-section">Tổng cộng</a>
       <a href="#history-section">Lịch sử</a>
     </nav>
@@ -35,22 +37,30 @@
   <main id="top" class="container">
     <section class="hero">
       <div>
-        <h1>Đánh giá hiệu năng CPU &amp; GPU Volume Shader</h1>
+        <h1>Đánh giá CPU, GPU, Xử lý ảnh &amp; DOM</h1>
         <p class="subtitle">
-          Mỗi bài kiểm tra chạy <strong>60 giây</strong> (khóa thao tác kèm thanh tiến độ, nút <strong>Hủy</strong> / <strong>Ở lại</strong>). Chế độ <strong>Auto</strong> tự động chạy nối tiếp <strong>120 giây</strong> rồi tính điểm <strong>Tổng cộng</strong>.
+          Mỗi bài kiểm tra chạy <strong>30 giây</strong> (khóa thao tác kèm thanh tiến độ, nút <strong>Hủy</strong> / <strong>Ở lại</strong>). Chế độ <strong>Auto</strong> tự động chạy nối tiếp cả 4 bài trong <strong>120 giây</strong> rồi tính điểm <strong>Tổng cộng</strong>.
         </p>
       </div>
       <div class="summary-strip" aria-label="Tóm tắt điểm benchmark">
         <div class="summary-cell">
-          <span class="label">CPU Score</span>
+          <span class="label">CPU</span>
           <strong class="mono value accent-amber" id="strip-cpu">—</strong>
         </div>
         <div class="summary-cell">
-          <span class="label">GPU Score</span>
+          <span class="label">GPU</span>
           <strong class="mono value accent-cyan" id="strip-gpu">—</strong>
         </div>
         <div class="summary-cell">
-          <span class="label">Tổng cộng</span>
+          <span class="label">Image</span>
+          <strong class="mono value accent-violet" id="strip-image">—</strong>
+        </div>
+        <div class="summary-cell">
+          <span class="label">DOM</span>
+          <strong class="mono value accent-orange" id="strip-dom">—</strong>
+        </div>
+        <div class="summary-cell">
+          <span class="label">Tổng</span>
           <strong class="mono value" id="strip-total">—</strong>
         </div>
         <div class="summary-cell">
@@ -66,9 +76,9 @@
         <div class="panel-head">
           <div>
             <h2>1. CPU TEST (Bộ xử lý)</h2>
-            <p class="meta">1 bài / 60s · Tự động cân bằng 0 – 2,000 hình tròn trên thiết bị</p>
+            <p class="meta">1 bài / 30s · Tự động cân bằng 0 – 2,000 hình tròn trên thiết bị</p>
           </div>
-          <span class="mono countdown" id="cpu-timer">60.0s</span>
+          <span class="mono countdown" id="cpu-timer">30.0s</span>
         </div>
 
         <div class="stage">
@@ -127,9 +137,9 @@
         <div class="panel-head">
           <div>
             <h2>2. GPU TEST (Bộ xử lý đồ họa)</h2>
-            <p class="meta">1 bài / 60s · Volume Shader 1080p Mandelbulb</p>
+            <p class="meta">1 bài / 30s · Volume Shader 1080p Mandelbulb</p>
           </div>
-          <span class="mono countdown" id="gpu-timer">60.0s</span>
+          <span class="mono countdown" id="gpu-timer">30.0s</span>
         </div>
 
         <div class="stage stage-black">
@@ -185,6 +195,179 @@
           <button type="button" id="btn-gpu-reset" class="btn btn-ghost">Đặt lại</button>
         </div>
       </article>
+
+      <!-- 3. IMAGE PROCESSING TEST (full-width dual 1080p compare) -->
+      <article id="image-test" class="panel panel-span-2">
+        <div class="panel-head">
+          <div>
+            <h2>3. Image Processing Test</h2>
+            <p class="meta">1 bài / 30s · 1920 × 1080 · JavaScript + Canvas API (tự động)</p>
+          </div>
+          <span class="mono countdown" id="image-timer">30.0s</span>
+        </div>
+
+        <div class="image-stage-wrap">
+          <div class="image-compare-grid">
+            <div class="stage stage-black stage-compact">
+              <canvas id="image-canvas-original" aria-label="Ảnh gốc 1920 × 1080"></canvas>
+              <div class="stage-hud hud-compact">
+                <div class="hud-badge hud-sm mono">Ảnh gốc</div>
+                <div class="hud-badge hud-sm mono">1920×1080</div>
+              </div>
+            </div>
+            <div class="stage stage-black stage-compact">
+              <canvas id="image-canvas" aria-label="Ảnh đã xử lý qua bộ lọc"></canvas>
+              <div class="stage-hud hud-compact">
+                <div class="hud-badge hud-sm hud-violet mono" id="image-filter-overlay">Đường viền</div>
+                <div class="hud-badge hud-sm mono" id="image-state-label">Xem trước</div>
+              </div>
+            </div>
+          </div>
+          <div class="filter-strip">
+            <div class="filter-names" id="image-filter-strip">
+              <span data-filter="brightness">Độ sáng</span>
+              <span data-filter="color">Màu sắc</span>
+              <span data-filter="blur">Làm mờ</span>
+              <span data-filter="sharpen">Tăng nét</span>
+              <span data-filter="edge" class="active">Đường viền</span>
+            </div>
+            <span class="mono filter-kernel" id="image-kernel-label">[-1 -1 -1 / -1 8 -1 / -1 -1 -1]</span>
+          </div>
+        </div>
+
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-bar progress-violet" id="image-progress"></div>
+        </div>
+
+        <div class="kpi-row kpi-5">
+          <div class="kpi">
+            <span class="kpi-label">Điểm</span>
+            <strong class="kpi-value kpi-sm mono accent-violet" id="image-score">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">FPS</span>
+            <strong class="kpi-value kpi-sm mono" id="image-fps">0.0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">ms</span>
+            <strong class="kpi-value kpi-sm mono" id="image-ms">0.0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">MP/s</span>
+            <strong class="kpi-value kpi-sm mono" id="image-mp">0.0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Độ ổn định</span>
+            <strong class="kpi-value kpi-sm mono accent-emerald" id="image-stability">—</strong>
+          </div>
+        </div>
+
+        <p class="footnote footnote-xs mono" id="image-filter-times">
+          Sáng: — · Màu: — · Mờ: — · Nét: — · Viền: —
+        </p>
+
+        <div class="spec-grid-2">
+          <dl class="spec-list">
+            <div><dt>Kiểm tra</dt><dd>Độ sáng, màu sắc, làm mờ, tăng nét, đường viền</dd></div>
+            <div><dt>Công nghệ</dt><dd>JavaScript + Canvas API</dd></div>
+            <div><dt>Độ phân giải</dt><dd class="mono accent-violet">1920 × 1080</dd></div>
+          </dl>
+          <dl class="spec-list">
+            <div><dt>Thời gian</dt><dd class="mono">30 giây</dd></div>
+            <div><dt>Thành phần</dt><dd>CPU + GPU (tùy cách triển khai)</dd></div>
+            <div><dt>Chỉ số</dt><dd class="yes mono">FPS, ms, MP/s, Điểm, Độ ổn định</dd></div>
+          </dl>
+        </div>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-image-start" class="btn btn-violet">Start</button>
+          <button type="button" id="btn-image-reset" class="btn btn-ghost">Đặt lại</button>
+        </div>
+      </article>
+
+      <!-- 4. DOM RENDERING TEST (full-width mosaic grid) -->
+      <article id="dom-test" class="panel panel-span-2">
+        <div class="panel-head">
+          <div>
+            <h2>4. DOM Rendering Test</h2>
+            <p class="meta">1 bài / 30s · CPU + trình duyệt · Tạo, cập nhật, hiển thị &amp; xóa 1,000 – 10,000 phần tử HTML</p>
+          </div>
+          <span class="mono countdown" id="dom-timer">30.0s</span>
+        </div>
+
+        <div class="dom-toolbar">
+          <div class="dom-controls">
+            <label for="dom-element-input" class="dom-label">Số phần tử:</label>
+            <input type="number" id="dom-element-input" class="dom-input mono" min="1000" max="10000" step="500" value="5000" aria-label="Số phần tử HTML kiểm tra DOM" />
+            <div class="dom-presets" id="dom-presets" role="group" aria-label="Mức phần tử nhanh">
+              <button type="button" data-count="1000">1,000</button>
+              <button type="button" data-count="2500">2,500</button>
+              <button type="button" data-count="5000" class="active">5,000</button>
+              <button type="button" data-count="10000">10,000</button>
+            </div>
+          </div>
+
+          <div class="dom-tasks-bar">
+            <div class="dom-tasks" id="dom-task-strip">
+              <span data-task="create">Create</span>
+              <span data-task="update">Update</span>
+              <span data-task="render">Render</span>
+              <span data-task="remove">Remove</span>
+            </div>
+            <span class="hud-badge hud-sm mono" id="dom-state-label">Xem trước</span>
+          </div>
+        </div>
+
+        <div class="dom-stage-wrap">
+          <div id="dom-mosaic-grid" class="dom-mosaic-grid" aria-label="Lưới phần tử HTML kiểm tra hiệu năng DOM"></div>
+          <div class="dom-stage-badge mono" id="dom-overlay-label">Hiển thị mẫu 1,800 / 5,000 divs</div>
+        </div>
+
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-bar progress-orange" id="dom-progress"></div>
+        </div>
+
+        <div class="kpi-row kpi-4">
+          <div class="kpi">
+            <span class="kpi-label">Điểm (Score)</span>
+            <strong class="kpi-value mono accent-orange" id="dom-score">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Elements/s</span>
+            <strong class="kpi-value mono" id="dom-eps">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">FPS</span>
+            <strong class="kpi-value mono" id="dom-fps">0.0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">ms (TB / vòng)</span>
+            <strong class="kpi-value mono" id="dom-ms">0.0</strong>
+          </div>
+        </div>
+
+        <p class="footnote mono" id="dom-task-times">
+          Create: 0.0 ms · Update: 0.0 ms · Render: 0.0 ms · Remove: 0.0 ms · Vòng hoàn tất: 0
+        </p>
+
+        <div class="spec-grid-2">
+          <dl class="spec-list">
+            <div><dt>Kiểm tra</dt><dd>Tạo, cập nhật và hiển thị phần tử HTML</dd></div>
+            <div><dt>Thời gian</dt><dd class="mono">30 giây</dd></div>
+            <div><dt>Thành phần</dt><dd>CPU + trình duyệt</dd></div>
+          </dl>
+          <dl class="spec-list">
+            <div><dt>Số phần tử</dt><dd class="mono accent-orange-soft">1,000 – 10,000</dd></div>
+            <div><dt>Tác vụ</dt><dd class="mono">Create, Update, Remove, Render</dd></div>
+            <div><dt>Chỉ số</dt><dd class="yes mono">ms, Elements/s, FPS, Score</dd></div>
+          </dl>
+        </div>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-dom-start" class="btn btn-orange">Start</button>
+          <button type="button" id="btn-dom-reset" class="btn btn-ghost">Đặt lại</button>
+        </div>
+      </article>
     </section>
 
     <!-- TỔNG CỘNG -->
@@ -192,7 +375,7 @@
       <div class="panel-head">
         <div>
           <h2>Tổng cộng</h2>
-          <p class="meta">Tổng hợp điểm CPU Test + GPU Test · Tự động lưu trên trình duyệt</p>
+          <p class="meta">Tổng hợp điểm CPU + GPU + Image + DOM · Tự động lưu trên trình duyệt</p>
         </div>
         <button type="button" id="btn-auto-secondary" class="btn btn-auto">Chạy Auto (120s)</button>
       </div>
@@ -219,12 +402,30 @@
             </div>
             <div class="bar-track"><div class="bar-fill fill-cyan" id="total-gpu-bar"></div></div>
           </div>
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>3. Image Processing Test (1920 × 1080)</span>
+              <span class="mono" id="total-image-val">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill fill-violet" id="total-image-bar"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>4. DOM Rendering Test (1,000 – 10,000 divs)</span>
+              <span class="mono" id="total-dom-val">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill fill-orange" id="total-dom-bar"></div></div>
+          </div>
           <div class="auto-steps" aria-label="Tiến trình Auto">
-            <span id="step-cpu">1. CPU Test (60s)</span>
+            <span id="step-cpu">1. CPU (30s)</span>
             <span aria-hidden="true">·</span>
-            <span id="step-gpu">2. GPU Test (60s)</span>
+            <span id="step-gpu">2. GPU (30s)</span>
             <span aria-hidden="true">·</span>
-            <span id="step-done">3. Tổng cộng</span>
+            <span id="step-image">3. Image (30s)</span>
+            <span aria-hidden="true">·</span>
+            <span id="step-dom">4. DOM (30s)</span>
+            <span aria-hidden="true">·</span>
+            <span id="step-done">Tổng cộng</span>
           </div>
         </div>
       </div>
@@ -246,16 +447,17 @@
             <tr>
               <th>Thời gian</th>
               <th>Chế độ</th>
-              <th class="num">CPU Score</th>
-              <th class="num">GPU Score</th>
+              <th class="num">CPU</th>
+              <th class="num">GPU</th>
+              <th class="num">Image</th>
+              <th class="num">DOM</th>
               <th class="num">Tổng cộng</th>
               <th class="num">Max tròn</th>
               <th class="num">GPU FPS</th>
-              <th class="num">Frame Time</th>
             </tr>
           </thead>
           <tbody id="history-body">
-            <tr><td colspan="8" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>
+            <tr><td colspan="9" class="empty-row">Chưa có dữ liệu lịch sử.</td></tr>
           </tbody>
         </table>
       </div>
@@ -267,7 +469,7 @@
   </footer>
   </div>
 
-  <!-- Locked Run Overlay (transparent shield + compact bottom bar, 60s Start / 120s Auto) -->
+  <!-- Locked Run Overlay (transparent shield + compact bottom bar, 30s Start / 120s Auto) -->
   <div id="lock-overlay" class="lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title" aria-describedby="lock-subtitle">
     <div class="lock-card">
       <div class="lock-top">
@@ -279,7 +481,7 @@
           <div class="lock-meta mono">
             <span id="lock-metric-left">—</span>
             <span id="lock-metric-right">—</span>
-            <span>Còn lại: <strong id="lock-remaining">60.0s</strong></span>
+            <span>Còn lại: <strong id="lock-remaining">30.0s</strong></span>
             <span id="lock-percent" class="meta">0%</span>
           </div>
         </div>
