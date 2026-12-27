@@ -202,10 +202,16 @@
     lockNote: document.getElementById('lock-note'),
     lockActionsDefault: document.getElementById('lock-actions-default'),
     lockActionsConfirm: document.getElementById('lock-actions-confirm'),
+    btnLockFs: document.getElementById('btn-lock-fs'),
     btnLockStay: document.getElementById('btn-lock-stay'),
     btnLockCancel: document.getElementById('btn-lock-cancel'),
     btnLockStayConfirm: document.getElementById('btn-lock-stay-confirm'),
     btnLockConfirmCancel: document.getElementById('btn-lock-confirm-cancel'),
+    cpuStage: document.getElementById('cpu-stage'),
+    gpuStage: document.getElementById('gpu-stage'),
+    imageStage: document.getElementById('image-stage'),
+    domStage: document.getElementById('dom-stage'),
+    fluidStage: document.getElementById('fluid-stage'),
   };
 
   let cpuElapsedCurrent = 0;
@@ -216,6 +222,77 @@
   let confirmCancelActive = false;
   let stayMessageTimer = 0;
   let stayMessageActive = false;
+  let autoFullscreen = false;
+  let lastAutoFsKey = '';
+
+  function tryEnterBrowserFullscreen() {
+    try {
+      const root = document.documentElement;
+      if (root.requestFullscreen && !document.fullscreenElement) {
+        const res = root.requestFullscreen();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen permission errors inside iframes
+    }
+  }
+
+  function tryExitBrowserFullscreen() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        const res = document.exitFullscreen();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen exit errors
+    }
+  }
+
+  function syncAutoFullscreenStages() {
+    const mode = state.mode;
+    const isAuto =
+      mode === 'auto-cpu' ||
+      mode === 'auto-gpu' ||
+      mode === 'auto-image' ||
+      mode === 'auto-dom' ||
+      mode === 'auto-fluid';
+
+    const showFs = isAuto && autoFullscreen;
+    const map = [
+      ['auto-cpu', el.cpuStage],
+      ['auto-gpu', el.gpuStage],
+      ['auto-image', el.imageStage],
+      ['auto-dom', el.domStage],
+      ['auto-fluid', el.fluidStage],
+    ];
+    map.forEach(([key, node]) => {
+      if (node) node.classList.toggle('auto-fs-stage', showFs && mode === key);
+    });
+
+    if (el.btnLockFs) {
+      el.btnLockFs.classList.toggle('hidden', !isAuto);
+      el.btnLockFs.textContent = autoFullscreen ? 'Thu nhỏ' : 'Toàn màn hình';
+    }
+
+    const fsKey = showFs ? mode : '';
+    if (fsKey !== lastAutoFsKey) {
+      const prevKey = lastAutoFsKey;
+      lastAutoFsKey = fsKey;
+      requestAnimationFrame(() => {
+        if (fsKey === 'auto-cpu' || prevKey === 'auto-cpu') {
+          resizeCpuCanvas();
+          if (state.mode !== 'cpu' && state.mode !== 'auto-cpu') {
+            drawCircles();
+          }
+        }
+        if ((fsKey === 'auto-fluid' || prevKey === 'auto-fluid') && fluidSolver && el.fluidCanvas) {
+          const r = el.fluidCanvas.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          fluidSolver.resize(Math.max(640, r.width * dpr), Math.max(320, r.height * dpr));
+        }
+      });
+    }
+  }
 
   function setLockVisible(locked) {
     el.lockOverlay.classList.toggle('hidden', !locked);
@@ -524,6 +601,7 @@
 
     el.btnAuto.textContent = autoRunning ? 'Stop Auto' : 'Auto';
     el.btnAutoSecondary.textContent = autoRunning ? 'Dừng Auto' : 'Chạy Auto (150s)';
+    syncAutoFullscreenStages();
     updateLockOverlay();
     syncWakeLock();
   }
@@ -553,6 +631,8 @@
   }
 
   function resizeCpuCanvas() {
+    const prevW = cpuCssW;
+    const prevH = cpuCssH;
     const rect = el.cpuCanvas.getBoundingClientRect();
     const cssW = Math.max(320, Math.round(rect.width || 640));
     const cssH = Math.max(180, Math.round(rect.height || 360));
@@ -566,6 +646,15 @@
     cpuCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cpuCssW = cssW;
     cpuCssH = cssH;
+    if (prevW > 0 && prevH > 0 && (prevW !== cssW || prevH !== cssH) && cpuCircles.length > 0) {
+      const sx = cssW / prevW;
+      const sy = cssH / prevH;
+      for (let i = 0; i < cpuCircles.length; i++) {
+        const c = cpuCircles[i];
+        c.x = clamp(c.x * sx, c.radius, cssW - c.radius);
+        c.y = clamp(c.y * sy, c.radius, cssH - c.radius);
+      }
+    }
   }
 
   function createCircle(i, w, h) {
@@ -2163,6 +2252,11 @@
         const wasAuto = state.mode === 'auto-fluid';
         fluidElapsedCurrent = DURATION_SEC;
         state.mode = 'done';
+        if (wasAuto) {
+          autoFullscreen = false;
+          tryExitBrowserFullscreen();
+          requestAnimationFrame(() => scrollPanelIntoView('total-section'));
+        }
         pushHistory(wasAuto ? 'auto' : 'fluid');
         updateSummaryUI();
         return;
@@ -2402,10 +2496,23 @@
     imageElapsedCurrent = 0;
     domElapsedCurrent = 0;
     fluidElapsedCurrent = 0;
+    autoFullscreen = true;
+    tryEnterBrowserFullscreen();
     startCpuTest(true);
   };
   el.btnAuto.addEventListener('click', handleAuto);
   el.btnAutoSecondary.addEventListener('click', handleAuto);
+  if (el.btnLockFs) {
+    el.btnLockFs.addEventListener('click', () => {
+      autoFullscreen = !autoFullscreen;
+      if (autoFullscreen) {
+        tryEnterBrowserFullscreen();
+      } else {
+        tryExitBrowserFullscreen();
+      }
+      syncAutoFullscreenStages();
+    });
+  }
 
   const handleStay = () => {
     confirmCancelActive = false;
@@ -2432,6 +2539,8 @@
   });
   el.btnLockConfirmCancel.addEventListener('click', () => {
     stopAll();
+    autoFullscreen = false;
+    tryExitBrowserFullscreen();
     state.mode = 'idle';
     cpuElapsedCurrent = 0;
     gpuElapsedCurrent = 0;

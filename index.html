@@ -86,7 +86,7 @@
           <span class="mono countdown" id="cpu-timer">30.0s</span>
         </div>
 
-        <div class="stage">
+        <div class="stage" id="cpu-stage">
           <canvas id="cpu-canvas" aria-label="Mô phỏng hình tròn kiểm tra CPU"></canvas>
           <div class="stage-hud">
             <div class="hud-badge mono">
@@ -147,7 +147,7 @@
           <span class="mono countdown" id="gpu-timer">30.0s</span>
         </div>
 
-        <div class="stage stage-black">
+        <div class="stage stage-black" id="gpu-stage">
           <canvas id="gpu-canvas" aria-label="GPU Volume Shader 1080p Mandelbulb"></canvas>
           <div class="stage-hud">
             <div class="hud-badge mono" id="gpu-res-overlay">1920 × 1080</div>
@@ -211,7 +211,7 @@
           <span class="mono countdown" id="image-timer">30.0s</span>
         </div>
 
-        <div class="image-stage-wrap">
+        <div class="image-stage-wrap" id="image-stage">
           <div class="image-compare-grid">
             <div class="stage stage-black stage-compact">
               <canvas id="image-canvas-original" aria-label="Ảnh gốc 1920 × 1080"></canvas>
@@ -323,7 +323,7 @@
           </div>
         </div>
 
-        <div class="dom-stage-wrap">
+        <div class="dom-stage-wrap" id="dom-stage">
           <div id="dom-mosaic-grid" class="dom-mosaic-grid" aria-label="Lưới phần tử HTML kiểm tra hiệu năng DOM"></div>
           <div class="dom-stage-badge mono" id="dom-overlay-label">Hiển thị mẫu 1,800 / 5,000 divs</div>
         </div>
@@ -384,7 +384,7 @@
           <span class="mono countdown" id="fluid-timer">30.0s</span>
         </div>
 
-        <div class="fluid-stage-wrap">
+        <div class="fluid-stage-wrap" id="fluid-stage">
           <canvas id="fluid-canvas" class="fluid-canvas" aria-label="Mô phỏng chất lỏng kiểm tra GPU và khả năng tính toán"></canvas>
           <div class="fluid-hud">
             <span class="hud-badge hud-sm hud-pink mono" id="fluid-res-badge">128 × 128 · WebGL2</span>
@@ -617,6 +617,7 @@
 
         <div id="lock-actions-default" class="lock-btns">
           <span id="lock-note" class="lock-note meta"></span>
+          <button type="button" id="btn-lock-fs" class="btn btn-lock-stay hidden">Thu nhỏ</button>
           <button type="button" id="btn-lock-stay" class="btn btn-lock-stay">Ở lại</button>
           <button type="button" id="btn-lock-cancel" class="btn btn-stop">Hủy</button>
         </div>
