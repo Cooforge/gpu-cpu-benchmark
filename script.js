@@ -101,7 +101,6 @@
     btnGpuStart: document.getElementById('btn-gpu-start'),
     btnGpuReset: document.getElementById('btn-gpu-reset'),
 
-    imageCanvasOriginal: document.getElementById('image-canvas-original'),
     imageCanvas: document.getElementById('image-canvas'),
     imageFilterOverlay: document.getElementById('image-filter-overlay'),
     imageFilterStrip: document.getElementById('image-filter-strip'),
@@ -138,23 +137,6 @@
     fluidResBadge: document.getElementById('fluid-res-badge'),
     fluidStateLabel: document.getElementById('fluid-state-label'),
     fluidHint: document.getElementById('fluid-hint'),
-    fluidDrawerBody: document.getElementById('fluid-drawer-body'),
-    btnFluidOpen: document.getElementById('btn-fluid-open'),
-    btnFluidToggle: document.getElementById('btn-fluid-toggle'),
-    btnFluidSplats: document.getElementById('btn-fluid-splats'),
-    fluidResSelect: document.getElementById('fluid-res-select'),
-    fluidDensity: document.getElementById('fluid-density'),
-    fluidDensityVal: document.getElementById('fluid-density-val'),
-    fluidVelocity: document.getElementById('fluid-velocity'),
-    fluidVelocityVal: document.getElementById('fluid-velocity-val'),
-    fluidPressure: document.getElementById('fluid-pressure'),
-    fluidPressureVal: document.getElementById('fluid-pressure-val'),
-    fluidVorticity: document.getElementById('fluid-vorticity'),
-    fluidVorticityVal: document.getElementById('fluid-vorticity-val'),
-    fluidRadius: document.getElementById('fluid-radius'),
-    fluidRadiusVal: document.getElementById('fluid-radius-val'),
-    fluidShading: document.getElementById('fluid-shading'),
-    fluidColorful: document.getElementById('fluid-colorful'),
     fluidTimer: document.getElementById('fluid-timer'),
     fluidProgress: document.getElementById('fluid-progress'),
     fluidScore: document.getElementById('fluid-score'),
@@ -586,17 +568,6 @@
         ? state.mode === 'auto-fluid' ? 'Auto 5/5' : 'Đang chạy'
         : fluidElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : fluidElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
       if (el.fluidHint) el.fluidHint.classList.toggle('hidden', fluidRunning);
-      [
-        el.fluidResSelect,
-        el.fluidDensity,
-        el.fluidVelocity,
-        el.fluidPressure,
-        el.fluidVorticity,
-        el.fluidRadius,
-        el.fluidShading,
-        el.fluidColorful,
-        el.btnFluidSplats,
-      ].forEach((ctrl) => { if (ctrl) ctrl.disabled = fluidRunning; });
     }
 
     el.btnAuto.textContent = autoRunning ? 'Stop Auto' : 'Auto';
@@ -1269,7 +1240,8 @@
   }
 
   // ==================== 3. IMAGE PROCESSING TEST (30s · 1920×1080 · 5 filters) ====================
-  const imageOrigCtx = el.imageCanvasOriginal.getContext('2d', { willReadFrequently: true });
+  const imageOrigCanvas = document.createElement('canvas');
+  const imageOrigCtx = imageOrigCanvas.getContext('2d', { willReadFrequently: true });
   const imageCtx = el.imageCanvas.getContext('2d');
   const PREVIEW_W = 480;
   const PREVIEW_H = 270;
@@ -1547,8 +1519,8 @@
 
   function ensureImagePreview() {
     if (!imagePreviewSrc) {
-      el.imageCanvasOriginal.width = PREVIEW_W;
-      el.imageCanvasOriginal.height = PREVIEW_H;
+      imageOrigCanvas.width = PREVIEW_W;
+      imageOrigCanvas.height = PREVIEW_H;
       el.imageCanvas.width = PREVIEW_W;
       el.imageCanvas.height = PREVIEW_H;
       drawScenicReference(imageOrigCtx, PREVIEW_W, PREVIEW_H);
@@ -1870,7 +1842,7 @@
 
   // ==================== 5. FLUID SIMULATION TEST (Navier-Stokes WebGL + 2D fallback) ====================
   const fluidConfig = {
-    simResolution: 128,
+    simResolution: 256,
     densityDiffusion: 1.0,
     velocityDiffusion: 0.2,
     pressure: 0.8,
@@ -1889,7 +1861,6 @@
   let fluidEmaFrameMs = 16.67;
   let fluidEmaStepsPerSec = 0;
   let fluidLastReportTime = 0;
-  let fluidSplatSeed = 10;
   const fluidPointer = { active: false, x: 0.5, y: 0.5, colorIdx: 0 };
 
   function pickFluidColor(idx) {
@@ -2429,37 +2400,7 @@
     });
   }
 
-  // Fluid Simulation controls & pointer drag splats
-  if (el.btnFluidToggle && el.btnFluidOpen && el.fluidDrawerBody) {
-    el.btnFluidToggle.addEventListener('click', () => {
-      el.fluidDrawerBody.classList.add('hidden');
-      el.btnFluidOpen.classList.remove('hidden');
-    });
-    el.btnFluidOpen.addEventListener('click', () => {
-      el.fluidDrawerBody.classList.remove('hidden');
-      el.btnFluidOpen.classList.add('hidden');
-    });
-  }
-  if (el.btnFluidSplats) {
-    el.btnFluidSplats.addEventListener('click', () => {
-      if (!fluidSolver) return;
-      fluidSplatSeed += 3;
-      fluidSolver.randomSplats(6, fluidSplatSeed);
-      for (let i = 0; i < (fluidSolver.isSw ? 2 : 5); i++) fluidSolver.step(0.016, null);
-    });
-  }
-  const applyFluidCtrl = () => {
-    syncFluidBadges();
-    if (fluidSolver && state.mode !== 'fluid' && state.mode !== 'auto-fluid') fluidSolver.step(0.016, null);
-  };
-  if (el.fluidResSelect) el.fluidResSelect.addEventListener('change', () => { fluidConfig.simResolution = Number(el.fluidResSelect.value); applyFluidCtrl(); });
-  if (el.fluidDensity) el.fluidDensity.addEventListener('input', () => { fluidConfig.densityDiffusion = Number(el.fluidDensity.value); el.fluidDensityVal.textContent = fluidConfig.densityDiffusion.toFixed(1); applyFluidCtrl(); });
-  if (el.fluidVelocity) el.fluidVelocity.addEventListener('input', () => { fluidConfig.velocityDiffusion = Number(el.fluidVelocity.value); el.fluidVelocityVal.textContent = fluidConfig.velocityDiffusion.toFixed(2); applyFluidCtrl(); });
-  if (el.fluidPressure) el.fluidPressure.addEventListener('input', () => { fluidConfig.pressure = Number(el.fluidPressure.value); el.fluidPressureVal.textContent = fluidConfig.pressure.toFixed(2); applyFluidCtrl(); });
-  if (el.fluidVorticity) el.fluidVorticity.addEventListener('input', () => { fluidConfig.vorticity = Number(el.fluidVorticity.value); el.fluidVorticityVal.textContent = String(fluidConfig.vorticity); applyFluidCtrl(); });
-  if (el.fluidRadius) el.fluidRadius.addEventListener('input', () => { fluidConfig.splatRadius = Number(el.fluidRadius.value); el.fluidRadiusVal.textContent = fluidConfig.splatRadius.toFixed(2); applyFluidCtrl(); });
-  if (el.fluidShading) el.fluidShading.addEventListener('change', () => { fluidConfig.shading = el.fluidShading.checked; applyFluidCtrl(); });
-  if (el.fluidColorful) el.fluidColorful.addEventListener('change', () => { fluidConfig.colorful = el.fluidColorful.checked; applyFluidCtrl(); });
+  // Fluid Simulation pointer drag splats
   if (el.fluidCanvas) {
     el.fluidCanvas.addEventListener('pointerdown', (e) => {
       if (state.mode === 'fluid' || state.mode === 'auto-fluid' || !fluidSolver) return;

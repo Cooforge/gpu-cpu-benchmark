@@ -212,18 +212,12 @@
         </div>
 
         <div class="image-stage-wrap" id="image-stage">
-          <div class="image-compare-grid">
-            <div class="stage stage-black stage-compact">
-              <canvas id="image-canvas-original" aria-label="Ảnh gốc 1920 × 1080"></canvas>
-              <div class="stage-hud hud-compact">
-                <div class="hud-badge hud-sm mono">Ảnh gốc</div>
+          <div class="stage stage-black image-single-frame">
+            <canvas id="image-canvas" aria-label="Ảnh đã xử lý qua bộ lọc 1920 × 1080"></canvas>
+            <div class="stage-hud hud-compact">
+              <div class="hud-badge hud-sm hud-violet mono" id="image-filter-overlay">Đường viền</div>
+              <div class="hud-right-group">
                 <div class="hud-badge hud-sm mono">1920×1080</div>
-              </div>
-            </div>
-            <div class="stage stage-black stage-compact">
-              <canvas id="image-canvas" aria-label="Ảnh đã xử lý qua bộ lọc"></canvas>
-              <div class="stage-hud hud-compact">
-                <div class="hud-badge hud-sm hud-violet mono" id="image-filter-overlay">Đường viền</div>
                 <div class="hud-badge hud-sm mono" id="image-state-label">Xem trước</div>
               </div>
             </div>
@@ -387,59 +381,10 @@
         <div class="fluid-stage-wrap" id="fluid-stage">
           <canvas id="fluid-canvas" class="fluid-canvas" aria-label="Mô phỏng chất lỏng kiểm tra GPU và khả năng tính toán"></canvas>
           <div class="fluid-hud">
-            <span class="hud-badge hud-sm hud-pink mono" id="fluid-res-badge">128 × 128 · WebGL2</span>
+            <span class="hud-badge hud-sm hud-pink mono" id="fluid-res-badge">256 × 256 · WebGL2</span>
             <span class="hud-badge hud-sm mono" id="fluid-state-label">Xem trước</span>
           </div>
           <div class="fluid-hint" id="fluid-hint">Kéo chuột trực tiếp lên khung để tạo luồng chất lỏng màu</div>
-
-          <div class="fluid-drawer" id="fluid-drawer">
-            <div class="fluid-drawer-body" id="fluid-drawer-body">
-              <div class="fluid-ctrl-row">
-                <label for="fluid-res-select">sim resolution</label>
-                <select id="fluid-res-select" class="mono">
-                  <option value="64">64</option>
-                  <option value="128" selected>128</option>
-                  <option value="256">256</option>
-                </select>
-              </div>
-              <label class="fluid-slider-row">
-                <span>density diff.</span>
-                <input type="range" id="fluid-density" min="0.1" max="4" step="0.1" value="1" />
-                <span class="mono val" id="fluid-density-val">1.0</span>
-              </label>
-              <label class="fluid-slider-row">
-                <span>velocity diff.</span>
-                <input type="range" id="fluid-velocity" min="0.05" max="2" step="0.05" value="0.2" />
-                <span class="mono val" id="fluid-velocity-val">0.20</span>
-              </label>
-              <label class="fluid-slider-row">
-                <span>pressure</span>
-                <input type="range" id="fluid-pressure" min="0.1" max="1" step="0.05" value="0.8" />
-                <span class="mono val" id="fluid-pressure-val">0.80</span>
-              </label>
-              <label class="fluid-slider-row">
-                <span>vorticity</span>
-                <input type="range" id="fluid-vorticity" min="0" max="50" step="1" value="30" />
-                <span class="mono val" id="fluid-vorticity-val">30</span>
-              </label>
-              <label class="fluid-slider-row">
-                <span>splat radius</span>
-                <input type="range" id="fluid-radius" min="0.05" max="0.8" step="0.05" value="0.25" />
-                <span class="mono val" id="fluid-radius-val">0.25</span>
-              </label>
-              <div class="fluid-ctrl-row">
-                <label for="fluid-shading">shading</label>
-                <input type="checkbox" id="fluid-shading" checked />
-              </div>
-              <div class="fluid-ctrl-row">
-                <label for="fluid-colorful">colorful</label>
-                <input type="checkbox" id="fluid-colorful" checked />
-              </div>
-              <button type="button" id="btn-fluid-splats" class="fluid-drawer-btn">Random splats</button>
-              <button type="button" id="btn-fluid-toggle" class="fluid-drawer-toggle">Đóng điều khiển</button>
-            </div>
-            <button type="button" id="btn-fluid-open" class="fluid-open-btn hidden">Mở điều khiển</button>
-          </div>
         </div>
 
         <div class="progress-track" aria-hidden="true">
@@ -477,7 +422,7 @@
           </dl>
           <dl class="spec-list">
             <div><dt>Công nghệ</dt><dd class="mono accent-pink-soft" id="fluid-tech-label">WebGL2 Shader (Jacobi)</dd></div>
-            <div><dt>Độ phân giải lưới</dt><dd class="mono" id="fluid-grid-spec">128 × 128</dd></div>
+            <div><dt>Độ phân giải lưới</dt><dd class="mono" id="fluid-grid-spec">256 × 256</dd></div>
             <div><dt>Đơn vị</dt><dd class="yes mono">Steps/s, FPS</dd></div>
           </dl>
         </div>
