@@ -1069,68 +1069,11 @@ body {
   background: #080c14;
 }
 
-.dom-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.dom-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: #cbd5e1;
-  white-space: nowrap;
-}
-
-.dom-input {
-  width: 96px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--stage);
-  color: var(--orange);
+.dom-fixed-label {
   font-size: 12px;
   font-weight: 600;
-}
-
-.dom-input:disabled {
-  opacity: 0.6;
-}
-
-.dom-presets {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dom-presets button {
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
-}
-
-.dom-presets button:hover:not(:disabled) {
-  border-color: #2b3b52;
-  color: var(--text);
-}
-
-.dom-presets button.active {
-  border-color: rgba(251, 146, 60, 0.6);
-  background: rgba(251, 146, 60, 0.15);
   color: #fdba74;
-}
-
-.dom-presets button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  white-space: nowrap;
 }
 
 .dom-tasks-bar {

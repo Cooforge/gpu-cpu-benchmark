@@ -26,8 +26,8 @@
 
   const DOM_MIN = 1000;
   const DOM_MAX = 10000;
-  const DOM_DEFAULT = 5000;
-  const DOM_PREVIEW = 1800;
+  const DOM_DEFAULT = 2000;
+  const DOM_PREVIEW = 2000;
   const DOM_TASKS = ['create', 'update', 'render', 'remove'];
 
   const FLUID_PALETTE = [
@@ -117,8 +117,6 @@
     btnImageStart: document.getElementById('btn-image-start'),
     btnImageReset: document.getElementById('btn-image-reset'),
 
-    domInput: document.getElementById('dom-element-input'),
-    domPresets: document.getElementById('dom-presets'),
     domTaskStrip: document.getElementById('dom-task-strip'),
     domStateLabel: document.getElementById('dom-state-label'),
     domGrid: document.getElementById('dom-mosaic-grid'),
@@ -552,10 +550,6 @@
     el.btnDomStart.textContent = domRunning ? 'Stop' : 'Start';
     el.btnDomStart.classList.toggle('btn-stop', domRunning);
     el.btnDomStart.classList.toggle('btn-orange', !domRunning);
-    el.domInput.disabled = domRunning;
-    if (el.domPresets) {
-      el.domPresets.querySelectorAll('button').forEach((b) => { b.disabled = domRunning; });
-    }
     el.domStateLabel.textContent = domRunning
       ? state.mode === 'auto-dom' ? 'Auto 4/5' : 'Đang chạy'
       : domElapsedCurrent >= DURATION_SEC ? 'Hoàn tất' : domElapsedCurrent > 0 ? 'Đã hủy' : 'Xem trước';
@@ -1729,24 +1723,10 @@
   }
 
   function renderDomPreview() {
-    const previewCount = Math.min(domElementCount, DOM_PREVIEW);
     el.domGrid.replaceChildren();
-    appendMosaicDivs(previewCount, 7);
-    el.domOverlayLabel.textContent = `Hiển thị mẫu ${fmt(previewCount)} / ${fmt(domElementCount)} divs`;
+    appendMosaicDivs(DOM_PREVIEW, 7);
+    el.domOverlayLabel.textContent = `${fmt(DOM_DEFAULT)} divs`;
     setActiveDomTaskUI('');
-  }
-
-  function setDomCount(nextCount) {
-    domElementCount = clampDomCount(nextCount);
-    if (el.domInput) el.domInput.value = String(domElementCount);
-    if (el.domPresets) {
-      el.domPresets.querySelectorAll('button').forEach((b) => {
-        b.classList.toggle('active', Number(b.getAttribute('data-count')) === domElementCount);
-      });
-    }
-    if (state.mode !== 'dom' && state.mode !== 'auto-dom') {
-      renderDomPreview();
-    }
   }
 
   function domTick() {
@@ -2391,14 +2371,6 @@
   el.btnImageStart.addEventListener('click', () => startImageTest(false));
   el.btnDomStart.addEventListener('click', () => startDomTest(false));
   if (el.btnFluidStart) el.btnFluidStart.addEventListener('click', () => startFluidTest(false));
-  if (el.domInput) {
-    el.domInput.addEventListener('change', () => setDomCount(Number(el.domInput.value)));
-  }
-  if (el.domPresets) {
-    el.domPresets.querySelectorAll('button').forEach((btn) => {
-      btn.addEventListener('click', () => setDomCount(Number(btn.getAttribute('data-count'))));
-    });
-  }
 
   // Fluid Simulation pointer drag splats
   if (el.fluidCanvas) {

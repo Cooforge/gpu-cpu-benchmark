@@ -289,22 +289,13 @@
         <div class="panel-head">
           <div>
             <h2>4. DOM Rendering Test</h2>
-            <p class="meta">1 bài / 30s · CPU + trình duyệt · Tạo, cập nhật, hiển thị &amp; xóa 1,000 – 10,000 phần tử HTML</p>
+            <p class="meta">1 bài / 30s · CPU + trình duyệt · Tạo, cập nhật, hiển thị &amp; xóa 2,000 phần tử HTML</p>
           </div>
           <span class="mono countdown" id="dom-timer">30.0s</span>
         </div>
 
         <div class="dom-toolbar">
-          <div class="dom-controls">
-            <label for="dom-element-input" class="dom-label">Số phần tử:</label>
-            <input type="number" id="dom-element-input" class="dom-input mono" min="1000" max="10000" step="500" value="5000" aria-label="Số phần tử HTML kiểm tra DOM" />
-            <div class="dom-presets" id="dom-presets" role="group" aria-label="Mức phần tử nhanh">
-              <button type="button" data-count="1000">1,000</button>
-              <button type="button" data-count="2500">2,500</button>
-              <button type="button" data-count="5000" class="active">5,000</button>
-              <button type="button" data-count="10000">10,000</button>
-            </div>
-          </div>
+          <span class="dom-fixed-label mono">Số phần tử: 2,000 divs</span>
 
           <div class="dom-tasks-bar">
             <div class="dom-tasks" id="dom-task-strip">
@@ -319,7 +310,7 @@
 
         <div class="dom-stage-wrap" id="dom-stage">
           <div id="dom-mosaic-grid" class="dom-mosaic-grid" aria-label="Lưới phần tử HTML kiểm tra hiệu năng DOM"></div>
-          <div class="dom-stage-badge mono" id="dom-overlay-label">Hiển thị mẫu 1,800 / 5,000 divs</div>
+          <div class="dom-stage-badge mono" id="dom-overlay-label">2,000 divs</div>
         </div>
 
         <div class="progress-track" aria-hidden="true">
@@ -356,7 +347,7 @@
             <div><dt>Thành phần</dt><dd>CPU + trình duyệt</dd></div>
           </dl>
           <dl class="spec-list">
-            <div><dt>Số phần tử</dt><dd class="mono accent-orange-soft">1,000 – 10,000</dd></div>
+            <div><dt>Số phần tử</dt><dd class="mono accent-orange-soft">2,000</dd></div>
             <div><dt>Tác vụ</dt><dd class="mono">Create, Update, Remove, Render</dd></div>
             <div><dt>Chỉ số</dt><dd class="yes mono">ms, Elements/s, FPS, Score</dd></div>
           </dl>
@@ -475,7 +466,7 @@
           </div>
           <div class="bar-row">
             <div class="bar-meta">
-              <span>4. DOM Rendering Test (1,000 – 10,000 divs)</span>
+              <span>4. DOM Rendering Test (2,000 divs)</span>
               <span class="mono" id="total-dom-val">0</span>
             </div>
             <div class="bar-track"><div class="bar-fill fill-orange" id="total-dom-bar"></div></div>
